@@ -312,8 +312,9 @@ export default function CompositorPerfilPage() {
         artistic_name: artisticName.trim() || `${firstName.trim()} ${lastName.trim()}`,
         phone: phone.trim(),
         region: region.trim(),
-        bio_es: bioEs.trim().slice(0, 300),
-        bio_en: bioEn.trim().slice(0, 300),
+        bio: (bioEs || bioEn).trim().slice(0, 300),
+        bio_es: (bioEs || bioEn).trim().slice(0, 300),
+        bio_en: "",
         birth_date: birthDate.trim() || null,
         death_date: deathDate.trim() || null,
         terms_accepted: agreeTerms,
@@ -410,8 +411,8 @@ export default function CompositorPerfilPage() {
           type: "warning",
           title: language === "en" ? "Biography Required" : "Biografía Requerida",
           message: language === "en"
-            ? "Please write your biography in Spanish before submitting for review."
-            : "Por favor redacta tu biografía en español antes de enviar a revisión.",
+            ? "Please write your biography before submitting for review."
+            : "Por favor redacta tu biografía antes de enviar a revisión.",
         });
         return;
       }
@@ -420,8 +421,8 @@ export default function CompositorPerfilPage() {
           type: "warning",
           title: language === "en" ? "Biography Limit Exceeded" : "Biografía Demasiado Extensa",
           message: language === "en"
-            ? "The biography in Spanish must not exceed 300 characters approx."
-            : "La biografía en español no debe superar los 300 caracteres aproximados.",
+            ? "The biography must not exceed 300 characters approx."
+            : "La biografía no debe superar los 300 caracteres aproximados.",
         });
         return;
       }
@@ -794,95 +795,43 @@ export default function CompositorPerfilPage() {
               </div>
             </div>
 
-            {/* Selector de Idioma de Biografía */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
-              <div>
-                <h3 className="text-sm font-bold font-montserrat text-[#111C2D]">
-                  {language === "en" ? "Biographical Summary (approx. 300 characters)" : "Biografía Resumida (aprox. 300 caracteres)"}
-                </h3>
-                <p className="text-[11px] text-[#4C4546]">
-                  {language === "en" ? "Short profile description for store and sheet music listings" : "Descripción breve para la ficha en tienda y catálogo"}
-                </p>
+            {/* Biografía Única con Traducción Automática ES <-> EN */}
+            <div className="space-y-2 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <label className="text-sm font-bold font-montserrat text-[#111C2D] flex items-center gap-1">
+                    <span>{language === "en" ? "Biographical Summary" : "Biografía Resumida"}</span>
+                    <span className="text-[#C1272D]">*</span>
+                  </label>
+                  <p className="text-[11px] text-[#4C4546]">
+                    {language === "en"
+                      ? "Write your biography in English or Spanish (max. 300 characters); it will be automatically translated to the other language."
+                      : "Escribe tu biografía en español o en inglés (máx. 300 caracteres); la plataforma la traducirá automáticamente al otro idioma."}
+                  </p>
+                </div>
+                <span className={`text-[11px] font-bold font-montserrat px-2.5 py-0.5 rounded-md transition ${
+                  bioEs.length >= 300
+                    ? "text-red-700 bg-red-50 border border-red-200"
+                    : bioEs.length > 250
+                    ? "text-amber-700 bg-amber-50 border border-amber-200"
+                    : "text-[#4C4546] bg-[#F0F3FF]"
+                }`}>
+                  {bioEs.length} / 300 {t("profile.characters", "caracteres")}
+                </span>
               </div>
-
-              {/* Switch de Idiomas */}
-              <div className="inline-flex p-1 bg-[#F0F3FF] rounded-xl self-start sm:self-auto border border-black/5">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("es")}
-                  className={`flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-montserrat font-bold transition-all cursor-pointer ${
-                    activeTab === "es"
-                      ? "bg-[#111C2D] text-white shadow-2xs"
-                      : "text-[#4C4546] hover:text-[#111C2D]"
-                  }`}
-                >
-                  <span>🇨🇴</span> Español
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("en")}
-                  className={`flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-montserrat font-bold transition-all cursor-pointer ${
-                    activeTab === "en"
-                      ? "bg-[#111C2D] text-white shadow-2xs"
-                      : "text-[#4C4546] hover:text-[#111C2D]"
-                  }`}
-                >
-                  <span>🇺🇸</span> English
-                </button>
-              </div>
+              <textarea
+                rows={4}
+                maxLength={300}
+                value={bioEs}
+                onChange={(e) => setBioEs(e.target.value.slice(0, 300))}
+                placeholder={
+                  language === "en"
+                    ? "Concisely describe your musical background, style, and repertoire (max. 300 characters)..."
+                    : "Describe de forma concisa tu trayectoria musical, estilo compositivo y formación principal (máximo 300 caracteres)..."
+                }
+                className="w-full p-4 rounded-xl bg-[#F0F3FF]/50 border border-black/5 text-xs text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC] transition-all resize-none shadow-2xs leading-relaxed"
+              />
             </div>
-
-            {activeTab === "es" ? (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-[#111C2D] font-montserrat flex items-center gap-1">
-                    <span>{t("profile.bio_es_label", "Biografía en Español")}</span> <span className="text-[#C1272D]">*</span>
-                  </label>
-                  <span className={`text-[11px] font-bold font-montserrat px-2 py-0.5 rounded-md transition ${
-                    bioEs.length >= 300
-                      ? "text-red-700 bg-red-50 border border-red-200"
-                      : bioEs.length > 250
-                      ? "text-amber-700 bg-amber-50 border border-amber-200"
-                      : "text-[#4C4546] bg-[#F0F3FF]"
-                  }`}>
-                    {bioEs.length} / 300 {t("profile.characters", "caracteres")}
-                  </span>
-                </div>
-                <textarea
-                  rows={4}
-                  maxLength={300}
-                  value={bioEs}
-                  onChange={(e) => setBioEs(e.target.value.slice(0, 300))}
-                  placeholder="Describe de forma concisa tu trayectoria musical, estilo compositivo y formación principal (máximo 300 caracteres aprox)..."
-                  className="w-full p-4 rounded-xl bg-[#F0F3FF]/50 border border-black/5 text-xs text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC] transition-all resize-none shadow-2xs leading-relaxed"
-                />
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-[#111C2D] font-montserrat flex items-center gap-1">
-                    <span>{t("profile.bio_en_label", "Biografía en Inglés (Conservatorios & Academias)")}</span> <span className="text-[#0071BC]">*</span>
-                  </label>
-                  <span className={`text-[11px] font-bold font-montserrat px-2 py-0.5 rounded-md transition ${
-                    bioEn.length >= 300
-                      ? "text-red-700 bg-red-50 border border-red-200"
-                      : bioEn.length > 250
-                      ? "text-amber-700 bg-amber-50 border border-amber-200"
-                      : "text-[#4C4546] bg-[#F0F3FF]"
-                  }`}>
-                    {bioEn.length} / 300 {t("profile.characters", "characters")}
-                  </span>
-                </div>
-                <textarea
-                  rows={4}
-                  maxLength={300}
-                  value={bioEn}
-                  onChange={(e) => setBioEn(e.target.value.slice(0, 300))}
-                  placeholder="Provide a concise summary of your musical background, style, and repertoire (approx 300 characters max)..."
-                  className="w-full p-4 rounded-xl bg-[#F0F3FF]/50 border border-black/5 text-xs text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC] transition-all resize-none shadow-2xs leading-relaxed"
-                />
-              </div>
-            )}
           </div>
 
           {/* Card 3: Datos Bancarios & Fiscales */}

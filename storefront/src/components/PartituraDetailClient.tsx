@@ -9,6 +9,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import SaveScoreButton from "@/components/SaveScoreButton";
 import { resolveMediaUrl } from "@/lib/api-client";
+import { translateDynamic } from "@/lib/translate-client";
 import { getRealisticScorePriceUSD } from "@/lib/exchange-rate-service";
 
 interface PartituraDetailClientProps {
@@ -172,7 +173,7 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
   const [selectedPageIndex, setSelectedPageIndex] = useState(0);
   const [isAddingToCart, setIsAddingToCart] = useState(false);
   const [isAlertActive, setIsAlertActive] = useState(false);
-  const [clientTranslatedDesc, setClientTranslatedDesc] = useState<string | null>(null);
+  const [clientTranslatedDesc, setClientTranslatedDesc] = useState<{ es?: string; en?: string }>({});
   const [failedImageIndices, setFailedImageIndices] = useState<Record<number, boolean>>({});
 
   // Estados del reproductor de audio en la propia página
@@ -254,19 +255,32 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
   };
 
   useEffect(() => {
-    if (isEn && !score.description_en && (score.description_es || score.description)) {
-      const sourceText = score.description_es || score.description || "";
-      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=en&dt=t&q=${encodeURIComponent(sourceText)}`;
-      fetch(url)
-        .then((res) => res.json())
-        .then((data) => {
-          if (Array.isArray(data) && Array.isArray(data[0])) {
-            const trans = data[0].map((s: any) => s[0]).join("");
-            setClientTranslatedDesc(trans);
-          }
-        })
-        .catch(console.warn);
+    let active = true;
+    const rawEs = (score.description_es || score.description || "").trim();
+    const rawEn = (score.description_en || "").trim();
+    const targetLang: "es" | "en" = isEn ? "en" : "es";
+
+    if (isEn) {
+      // Si no hay versión en inglés o es idéntica a la de español, traducir automáticamente vía /api/translate
+      const needsEn = rawEs && (!rawEn || rawEn.toLowerCase() === rawEs.toLowerCase());
+      if (needsEn && !clientTranslatedDesc.en) {
+        translateDynamic(rawEs, "en").then((tr) => {
+          if (active && tr) setClientTranslatedDesc((prev) => ({ ...prev, en: tr }));
+        });
+      }
+    } else {
+      // Si solo existe texto en inglés o está redactado en inglés, traducir automáticamente a español
+      const source = rawEs || rawEn;
+      if (source && (!rawEs || rawEs.toLowerCase() === rawEn.toLowerCase()) && !clientTranslatedDesc.es) {
+        translateDynamic(source, "es").then((tr) => {
+          if (active && tr) setClientTranslatedDesc((prev) => ({ ...prev, es: tr }));
+        });
+      }
     }
+
+    return () => {
+      active = false;
+    };
   }, [isEn, score.description_en, score.description_es, score.description]);
 
   const rawPreviews = Array.isArray(score.preview_images)
@@ -282,15 +296,20 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
 
   const composerSlug = score.composer?.slug || score.composer?.id || "maestros";
 
+  const rawDescEs = (score.description_es || score.description || "").trim();
+  const rawDescEn = (score.description_en || "").trim();
+  const hasDistinctEn = Boolean(rawDescEn && rawDescEn.toLowerCase() !== rawDescEs.toLowerCase());
+
   const description = (
     isEn
-      ? score.description_en ||
-        clientTranslatedDesc ||
+      ? (hasDistinctEn ? rawDescEn : "") ||
+        clientTranslatedDesc.en ||
         (score.slug && SCORE_DESCRIPTIONS_EN_FALLBACK[score.slug]) ||
         SCORE_DESCRIPTIONS_EN_FALLBACK[score.id] ||
-        score.description ||
+        rawDescEn ||
+        rawDescEs ||
         ""
-      : score.description_es || score.description || ""
+      : clientTranslatedDesc.es || rawDescEs || rawDescEn || ""
   ).trim();
 
   const tonalityLabel = formatTonality(score.tonality, isEn);

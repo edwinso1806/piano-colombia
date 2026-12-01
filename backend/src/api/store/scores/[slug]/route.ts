@@ -2,6 +2,7 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { SCORE_MODULE } from "../../../../modules/score"
 import { COMPOSER_MODULE } from "../../../../modules/composer"
 import { getAdminAndModeratorEmailsFromDB } from "../../../../lib/admin-recipient-service"
+import { resolveBilingualPair } from "../../../../lib/auto-translate"
 import {
   sendEmail,
   generateScoreSubmittedAdminNotificationHTML,
@@ -105,22 +106,13 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
     if (body.description !== undefined || body.description_es !== undefined) {
       const rawDesc = body.description !== undefined ? body.description : body.description_es
       const trimmedDesc = typeof rawDesc === "string" ? rawDesc.trim() : ""
-      updatePayload.description_es = trimmedDesc || null
       if (!trimmedDesc) {
+        updatePayload.description_es = null
         updatePayload.description_en = null
-      } else if (!body.description_en) {
-        try {
-          const transUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=en&dt=t&q=${encodeURIComponent(trimmedDesc)}`;
-          const transRes = await fetch(transUrl);
-          if (transRes.ok) {
-            const transJson: any = await transRes.json();
-            if (Array.isArray(transJson) && Array.isArray(transJson[0])) {
-              updatePayload.description_en = transJson[0].map((s: any) => s[0]).join('');
-            }
-          }
-        } catch (err: any) {
-          console.warn("Auto-traducción en update omitida:", err.message);
-        }
+      } else {
+        const pair = await resolveBilingualPair(trimmedDesc, null, body.description_en || null)
+        updatePayload.description_es = pair.es
+        updatePayload.description_en = pair.en
       }
     }
     if (body.description_en) {

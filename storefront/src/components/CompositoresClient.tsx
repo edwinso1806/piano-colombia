@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
+import { translateDynamic } from "@/lib/translate-client";
 
 interface ComposerItem {
   id: string;
@@ -134,40 +135,43 @@ export default function CompositoresClient({ initialComposers }: CompositoresCli
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedRegion, setSelectedRegion] = useState("");
-  const [translatedBios, setTranslatedBios] = useState<Record<string, string>>({});
+  const [translatedBios, setTranslatedBios] = useState<Record<string, { es?: string; en?: string }>>({});
 
   useEffect(() => {
     let active = true;
-    if (!isEn) return;
+    const targetLang: "es" | "en" = isEn ? "en" : "es";
 
-    const missing = initialComposers.filter(
-      (c) => !c.shortBioEn?.trim() && c.shortBio?.trim() && !translatedBios[c.id]
-    );
+    const missing = initialComposers.filter((c) => {
+      const rEs = (c.shortBio || "").trim();
+      const rEn = (c.shortBioEn || "").trim();
+      const src = rEs || rEn;
+      if (!src) return false;
+      if (translatedBios[c.id]?.[targetLang]) return false;
+      const same = rEs && rEn && rEs.toLowerCase() === rEn.toLowerCase();
+      return isEn ? (!rEn || same) : (!rEs || same);
+    });
     if (missing.length === 0) return;
 
     Promise.all(
       missing.map(async (c) => {
-        try {
-          const res = await fetch(
-            `https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=en&dt=t&q=${encodeURIComponent(c.shortBio.trim())}`
-          );
-          if (res.ok) {
-            const json = await res.json();
-            if (Array.isArray(json) && Array.isArray(json[0])) {
-              return [c.id, json[0].map((s: any) => s[0]).join("")] as const;
-            }
-          }
-        } catch (_) {}
-        return [c.id, null] as const;
+        const src = (c.shortBio || c.shortBioEn || "").trim();
+        const tr = await translateDynamic(src, targetLang);
+        return [c.id, tr] as const;
       })
     ).then((entries) => {
       if (!active) return;
-      const next: Record<string, string> = {};
+      const updates: Record<string, string> = {};
       for (const [id, tr] of entries) {
-        if (tr) next[id] = tr;
+        if (tr) updates[id] = tr;
       }
-      if (Object.keys(next).length > 0) {
-        setTranslatedBios((prev) => ({ ...prev, ...next }));
+      if (Object.keys(updates).length > 0) {
+        setTranslatedBios((prev) => {
+          const next = { ...prev };
+          for (const [id, tr] of Object.entries(updates)) {
+            next[id] = { ...(next[id] || {}), [targetLang]: tr };
+          }
+          return next;
+        });
       }
     });
 
@@ -353,9 +357,12 @@ export default function CompositoresClient({ initialComposers }: CompositoresCli
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {filteredComposers.map((comp) => {
+            const rawEs = (comp.shortBio || "").trim();
+            const rawEn = (comp.shortBioEn || "").trim();
+            const hasDistinctEn = Boolean(rawEn && rawEn.toLowerCase() !== rawEs.toLowerCase());
             const bioText = isEn
-              ? (comp.shortBioEn?.trim() || translatedBios[comp.id] || comp.shortBio)
-              : comp.shortBio;
+              ? ((hasDistinctEn ? rawEn : "") || translatedBios[comp.id]?.en || rawEn || rawEs)
+              : (translatedBios[comp.id]?.es || rawEs || rawEn);
             return (
               <div
                 key={comp.id}

@@ -103,8 +103,8 @@ export async function getCatalogScores(filters?: {
 
     const res = await fetch(`${MEDUSA_URL}/store/scores?${params.toString()}`, {
       headers: defaultHeaders,
-      signal: AbortSignal.timeout(6000),
-      next: { revalidate: 30 },
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
     })
 
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -156,11 +156,13 @@ export async function uploadFileToCloudflareR2(
 }
 
 
-export async function getComposerScoresApi(composerId: string, status?: string) {
+export async function getComposerScoresApi(composerId?: string, status?: string, composerEmail?: string) {
   try {
     const params = new URLSearchParams()
-    params.append("composer_id", composerId)
+    if (composerId) params.append("composer_id", composerId)
+    if (composerEmail) params.append("composer_email", composerEmail)
     if (status && status !== "todas") params.append("status", status)
+    params.append("_t", Date.now().toString())
 
     const res = await fetch(`${MEDUSA_URL}/store/scores?${params.toString()}`, {
       headers: defaultHeaders,
@@ -186,8 +188,8 @@ export async function getComposersList(filters?: { is_featured?: boolean }) {
 
     const res = await fetch(`${MEDUSA_URL}/store/composers?${params.toString()}`, {
       headers: defaultHeaders,
-      signal: AbortSignal.timeout(6000),
-      next: { revalidate: 60 },
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
     })
 
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -203,8 +205,8 @@ export async function getComposerBySlug(slug: string) {
   try {
     const res = await fetch(`${MEDUSA_URL}/store/composers/${slug}`, {
       headers: defaultHeaders,
-      signal: AbortSignal.timeout(6000),
-      next: { revalidate: 10 },
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
     })
 
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -365,9 +367,11 @@ export async function getAdminScoresQueue(status?: string) {
   try {
     const params = new URLSearchParams()
     if (status) params.append("status", status)
+    params.append("_t", Date.now().toString())
 
     const res = await fetch(`${MEDUSA_URL}/admin/scores?${params.toString()}`, {
       cache: "no-store",
+      signal: AbortSignal.timeout(12000),
     })
 
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -382,9 +386,11 @@ export async function getAdminScoresQueue(status?: string) {
 export async function approveScoreAdmin(id: string) {
   const res = await fetch(`${MEDUSA_URL}/admin/scores/${id}/approve`, {
     method: "POST",
+    signal: AbortSignal.timeout(15000),
   })
-  if (!res.ok) throw new Error("Error al aprobar partitura")
-  return await res.json()
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || "Error al aprobar partitura")
+  return data
 }
 
 export async function rejectScoreAdmin(id: string, reason: string) {
@@ -392,9 +398,11 @@ export async function rejectScoreAdmin(id: string, reason: string) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ reason }),
+    signal: AbortSignal.timeout(15000),
   })
-  if (!res.ok) throw new Error("Error al rechazar partitura")
-  return await res.json()
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || "Error al rechazar partitura")
+  return data
 }
 
 export async function unpublishScoreAdmin(id: string, reason: string) {
@@ -402,6 +410,7 @@ export async function unpublishScoreAdmin(id: string, reason: string) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ reason }),
+    signal: AbortSignal.timeout(15000),
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.message || "Error al retirar la partitura de la tienda")

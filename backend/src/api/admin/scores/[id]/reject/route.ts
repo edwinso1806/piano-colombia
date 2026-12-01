@@ -134,35 +134,37 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     }
   }
 
-  // 3. Enviar correo transaccional con observaciones al compositor
+  // 3. Enviar correo transaccional con observaciones al compositor en segundo plano (no bloqueante)
   if (composerData && composerData.email) {
     recipientEmail = composerData.email.trim()
+    emailDispatched = true
     const composerFullName = `${composerData.first_name || ""} ${composerData.last_name || ""}`.trim()
     const artisticName = composerData.artistic_name || composerFullName || "Estimado(a) Compositor(a)"
     const composerLang = composerData.preferred_language === "en" ? "en" : "es"
 
-    try {
-      const html = generateScoreRejectedHTML({
-        composerName: composerFullName || artisticName,
-        artisticName,
-        scoreTitle: existingScore.title,
-        observations: rejectionNotes,
-        dashboardUrl: `${STOREFRONT_URL}/compositor/dashboard/partituras`,
-        lang: composerLang,
-      })
+    ;(async () => {
+      try {
+        const html = generateScoreRejectedHTML({
+          composerName: composerFullName || artisticName,
+          artisticName,
+          scoreTitle: existingScore.title,
+          observations: rejectionNotes,
+          dashboardUrl: `${STOREFRONT_URL}/compositor/dashboard/partituras`,
+          lang: composerLang,
+        })
 
-      const sendRes = await sendEmail({
-        to: recipientEmail,
-        bcc: [process.env.SUPPORT_EMAIL || "soporte@pianocolombia.com", "edwin.soto@globalbit.co"],
-        subject: EMAIL_SUBJECTS.scoreRejected[composerLang](existingScore.title),
-        html,
-      })
+        const sendRes = await sendEmail({
+          to: recipientEmail,
+          bcc: [process.env.SUPPORT_EMAIL || "soporte@pianocolombia.com", "edwin.soto@globalbit.co"],
+          subject: EMAIL_SUBJECTS.scoreRejected[composerLang](existingScore.title),
+          html,
+        })
 
-      emailDispatched = !!sendRes?.success
-      console.log(`📧 [SCORE REJECTED] Notificación de rechazo despachada a ${recipientEmail} (Resultado: ${emailDispatched ? "Éxito" : "Fallo"})`)
-    } catch (emailErr: any) {
-      console.error(`❌ [SCORE REJECTED] Error enviando correo de rechazo a ${recipientEmail}:`, emailErr.message)
-    }
+        console.log(`📧 [SCORE REJECTED] Notificación de rechazo despachada a ${recipientEmail} (Resultado: ${sendRes?.success ? "Éxito" : "Fallo"})`)
+      } catch (emailErr: any) {
+        console.error(`❌ [SCORE REJECTED] Error enviando correo de rechazo a ${recipientEmail}:`, emailErr.message)
+      }
+    })().catch(() => {})
   } else {
     console.warn(`⚠️ [SCORE REJECTED] La partitura "${existingScore.title}" no tiene correo de compositor asociado. Se omite envío al autor.`)
   }
@@ -172,7 +174,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     score: updatedScore || existingScore,
     email_sent: emailDispatched,
     recipient: recipientEmail || null,
-    message: emailDispatched
+    message: recipientEmail
       ? `Partitura rechazada y observaciones enviadas exitosamente al autor (${recipientEmail}).`
       : "Partitura rechazada y registrada en el sistema.",
   })

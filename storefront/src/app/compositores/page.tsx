@@ -5,6 +5,7 @@ import Footer from "@/components/Footer";
 import CompositoresClient from "@/components/CompositoresClient";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export default async function CompositoresPage() {
   const liveComposers = await getComposersList();
@@ -20,8 +21,8 @@ export default async function CompositoresPage() {
     region: c.region || c.department || "",
     city: c.city || c.region || "Colombia",
     photoUrl: resolveMediaUrl(c.photo_url || c.photoUrl || null),
-    shortBio: c.bio_es ? c.bio_es.substring(0, 120) + "..." : (c.shortBio || "Compositor colombiano para piano."),
-    shortBioEn: c.bio_en ? c.bio_en.substring(0, 120) + "..." : (c.shortBioEn || "Colombian piano composer."),
+    shortBio: c.bio_es ? (c.bio_es.length > 140 ? c.bio_es.substring(0, 140) + "..." : c.bio_es) : (c.bio_en || c.shortBio || ""),
+    shortBioEn: c.bio_en ? (c.bio_en.length > 140 ? c.bio_en.substring(0, 140) + "..." : c.bio_en) : (c.shortBioEn || ""),
     scoreCount: c.scoreCount ?? c.approved_scores_count ?? 0,
     isFeatured: c.is_featured ?? c.isFeatured,
   }));

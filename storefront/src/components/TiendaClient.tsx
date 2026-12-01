@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import SaveScoreButton from "@/components/SaveScoreButton";
 import { resolveMediaUrl } from "@/lib/api-client";
+import { translateDynamic } from "@/lib/translate-client";
 
 const DIFFICULTY_LEVELS = ["Principiante", "Intermedio", "Avanzado", "Virtuoso"] as const;
 type DifficultyLevel = (typeof DIFFICULTY_LEVELS)[number];
@@ -63,6 +64,50 @@ export default function TiendaClient({
   const isEn = language === "en";
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [translatedDescs, setTranslatedDescs] = useState<Record<string, { es?: string; en?: string }>>({});
+
+  useEffect(() => {
+    let active = true;
+    const targetLang: "es" | "en" = isEn ? "en" : "es";
+
+    const missing = allScores.filter((s: any) => {
+      const rEs = (s.description_es || s.description || "").trim();
+      const rEn = (s.description_en || "").trim();
+      const src = rEs || rEn;
+      if (!src) return false;
+      if (translatedDescs[s.id]?.[targetLang]) return false;
+      const same = rEs && rEn && rEs.toLowerCase() === rEn.toLowerCase();
+      return isEn ? (!rEn || same) : (!rEs || same);
+    });
+    if (missing.length === 0) return;
+
+    Promise.all(
+      missing.map(async (s: any) => {
+        const src = (s.description_es || s.description || s.description_en || "").trim();
+        const tr = await translateDynamic(src, targetLang);
+        return [s.id, tr] as const;
+      })
+    ).then((entries) => {
+      if (!active) return;
+      const updates: Record<string, string> = {};
+      for (const [id, tr] of entries) {
+        if (tr) updates[id] = tr;
+      }
+      if (Object.keys(updates).length > 0) {
+        setTranslatedDescs((prev) => {
+          const next = { ...prev };
+          for (const [id, tr] of Object.entries(updates)) {
+            next[id] = { ...(next[id] || {}), [targetLang]: tr };
+          }
+          return next;
+        });
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [isEn, allScores]);
 
   const getFilterUrl = (options: {
     categorySlug?: string | null;
@@ -453,9 +498,19 @@ export default function TiendaClient({
                     <p className="text-xs text-[#4C4546] font-semibold mt-1">
                       {isEn ? "By" : "Por"} {score.composer}
                     </p>
-                    <p className="text-xs text-[#4C4546] mt-2 line-clamp-2 leading-relaxed font-normal">
-                      {isEn ? (score.description_en || score.description) : (score.description_es || score.description)}
-                    </p>
+                    {(() => {
+                      const rEs = (score.description_es || score.description || "").trim();
+                      const rEn = (score.description_en || "").trim();
+                      const hasDistinctEn = Boolean(rEn && rEn.toLowerCase() !== rEs.toLowerCase());
+                      const desc = isEn
+                        ? ((hasDistinctEn ? rEn : "") || translatedDescs[score.id]?.en || rEn || rEs)
+                        : (translatedDescs[score.id]?.es || rEs || rEn);
+                      return desc ? (
+                        <p className="text-xs text-[#4C4546] mt-2 line-clamp-2 leading-relaxed font-normal">
+                          {desc}
+                        </p>
+                      ) : null;
+                    })()}
                   </div>
 
                   {/* Fila del Precio + Botón Ver Detalle */}

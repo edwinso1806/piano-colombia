@@ -13,6 +13,7 @@ import {
 } from "../../../lib/resend-mailer"
 
 import { ensureScoreSchema } from "../../../lib/score-db-helper"
+import { resolveBilingualPair } from "../../../lib/auto-translate"
 
 function getPgClient() {
   return new Client({
@@ -29,59 +30,161 @@ async function ensureScoreColumns(client: Client) {
 }
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
+  const pgClient = getPgClient()
   try {
-    const pgClient = getPgClient()
-    try {
-      await pgClient.connect()
-      await ensureScoreColumns(pgClient)
-    } catch (_) {
-    } finally {
-      await pgClient.end().catch(() => {})
-    }
+    await pgClient.connect()
+    await ensureScoreColumns(pgClient)
 
-    const scoreModuleService = req.scope.resolve(SCORE_MODULE)
-    const composerModuleService = req.scope.resolve(COMPOSER_MODULE)
+    const {
+      difficulty,
+      genre,
+      is_featured,
+      limit = 100,
+      offset = 0,
+      composer_id,
+      composer_email,
+      status,
+    } = req.query as Record<string, any>
 
-    const { difficulty, genre, is_featured, limit = 50, offset = 0, composer_id, status } = req.query as Record<string, any>
+    const whereClauses: string[] = ["s.deleted_at IS NULL"]
+    const params: any[] = []
 
-    const filters: Record<string, any> = {}
-    if (composer_id) {
-      filters.composer_id = composer_id
-      if (status && status !== "all") {
-        filters.status = status
+    const hasComposerScope = Boolean(
+      (composer_id && String(composer_id).trim()) ||
+      (composer_email && String(composer_email).trim())
+    )
+
+    if (hasComposerScope) {
+      const idVal = composer_id ? String(composer_id).trim() : ""
+      const emailVal = composer_email ? String(composer_email).trim() : ""
+
+      if (idVal && emailVal) {
+        params.push(idVal, emailVal)
+        whereClauses.push(
+          `(s.composer_id = $${params.length - 1} OR LOWER(c.email) = LOWER($${params.length}))`
+        )
+      } else if (idVal) {
+        params.push(idVal)
+        whereClauses.push(`(s.composer_id = $${params.length} OR LOWER(c.email) = LOWER($${params.length}))`)
+      } else if (emailVal) {
+        params.push(emailVal)
+        whereClauses.push(`LOWER(c.email) = LOWER($${params.length})`)
+      }
+
+      if (status && status !== "all" && status !== "todas") {
+        params.push(String(status).toUpperCase())
+        whereClauses.push(`s.status = $${params.length}`)
       }
     } else {
-      filters.status = "APPROVED"
+      whereClauses.push(`s.status = 'APPROVED'`)
     }
 
-    if (difficulty && difficulty !== "all") filters.difficulty = difficulty
-    if (genre && genre !== "all") filters.genre = genre
-    if (is_featured !== undefined) filters.is_featured = is_featured === "true"
+    if (difficulty && difficulty !== "all") {
+      params.push(String(difficulty))
+      whereClauses.push(`LOWER(s.difficulty) = LOWER($${params.length})`)
+    }
+    if (genre && genre !== "all") {
+      params.push(String(genre))
+      whereClauses.push(`LOWER(s.genre) = LOWER($${params.length})`)
+    }
+    if (is_featured !== undefined) {
+      params.push(is_featured === "true")
+      whereClauses.push(`s.is_featured = $${params.length}`)
+    }
 
-    const [scores, count] = await scoreModuleService.listAndCountScores(filters, {
-      take: Number(limit),
-      skip: Number(offset),
-      order: { created_at: "DESC" },
-    })
+    const whereSql = whereClauses.join(" AND ")
+    const countRes = await pgClient.query(
+      `SELECT COUNT(*)::int AS total
+       FROM score s
+       LEFT JOIN composer c ON s.composer_id = c.id
+       WHERE ${whereSql};`,
+      params
+    )
+    const count = countRes.rows[0]?.total || 0
 
-    // Enriquecer con datos del compositor
-    const composerIds = Array.from(new Set(scores.map((s: any) => s.composer_id)))
-    const composers = await composerModuleService.listComposers({
-      id: composerIds,
-    })
-    const composerMap = new Map(composers.map((c: any) => [c.id, c]))
+    const limitVal = Math.min(Math.max(1, Number(limit) || 100), 500)
+    const offsetVal = Math.max(0, Number(offset) || 0)
+    const queryParams = [...params, limitVal, offsetVal]
 
-    const enrichedScores = scores.map((s: any) => {
-      let safeUsd = Number(s.price_usd) || 0
+    const scoresRes = await pgClient.query(
+      `SELECT
+         s.*,
+         c.id AS comp_id,
+         c.first_name AS comp_first_name,
+         c.last_name AS comp_last_name,
+         c.artistic_name AS comp_artistic_name,
+         c.slug AS comp_slug,
+         c.email AS comp_email,
+         c.region AS comp_region,
+         c.photo_url AS comp_photo_url,
+         c.bio_es AS comp_bio_es,
+         c.bio_en AS comp_bio_en,
+         c.status AS comp_status
+       FROM score s
+       LEFT JOIN composer c ON s.composer_id = c.id
+       WHERE ${whereSql}
+       ORDER BY s.created_at DESC
+       LIMIT $${queryParams.length - 1}
+       OFFSET $${queryParams.length};`,
+      queryParams
+    )
+
+    const enrichedScores = scoresRes.rows.map((row: any) => {
+      let safeUsd = Number(row.price_usd) || 0
       if (safeUsd >= 100) {
         safeUsd = Math.round(safeUsd / 100)
-      } else if (safeUsd <= 0 && Number(s.price_cop) > 0) {
-        safeUsd = Math.round(Number(s.price_cop) / 3900)
+      } else if (safeUsd <= 0 && Number(row.price_cop) > 0) {
+        safeUsd = Math.round(Number(row.price_cop) / 3900)
       }
+
+      const composer = row.comp_id
+        ? {
+            id: row.comp_id,
+            first_name: row.comp_first_name,
+            last_name: row.comp_last_name,
+            artistic_name: row.comp_artistic_name,
+            slug: row.comp_slug,
+            email: row.comp_email,
+            region: row.comp_region,
+            photo_url: row.comp_photo_url,
+            bio_es: row.comp_bio_es,
+            bio_en: row.comp_bio_en,
+            status: row.comp_status,
+          }
+        : null
+
       return {
-        ...s,
+        id: row.id,
+        title: row.title,
+        slug: row.slug,
+        composer_id: row.composer_id,
+        genre: row.genre,
+        difficulty: row.difficulty,
+        description_es: row.description_es,
+        description_en: row.description_en,
+        pages_count: Number(row.pages_count) || 1,
+        duration_approx: row.duration_approx,
+        year_composition: row.year_composition,
+        tonality: row.tonality,
+        instrumentation: row.instrumentation,
+        terms_accepted: row.terms_accepted,
+        price_cop: Number(row.price_cop) || 0,
         price_usd: safeUsd,
-        composer: composerMap.get(s.composer_id) || null,
+        status: row.status,
+        rejection_notes: row.rejection_notes,
+        unpublish_reason: row.unpublish_reason,
+        unpublished_at: row.unpublished_at,
+        unpublished_by: row.unpublished_by,
+        original_pdf_url: row.original_pdf_url,
+        preview_pdf_url: row.preview_pdf_url,
+        preview_images: Array.isArray(row.preview_images) ? row.preview_images : [],
+        audio_sample_url: row.audio_sample_url,
+        is_featured: Boolean(row.is_featured),
+        product_id: row.product_id,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        composer,
       }
     })
 
@@ -90,10 +193,13 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       count,
     })
   } catch (error: any) {
+    console.error("❌ [GET /store/scores] Error:", error.message)
     return res.status(500).json({
       message: "Error fetching catalog scores",
       error: error.message,
     })
+  } finally {
+    await pgClient.end().catch(() => {})
   }
 }
 
@@ -105,9 +211,10 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     const {
       title,
       composer_id,
+      composer_email,
       composer_name,
       genre = "Pasillo",
-      difficulty = "INTERMEDIO",
+      difficulty = "",
       price_cop = 45000,
       price_usd = 12,
       audio_preview_url,
@@ -128,24 +235,35 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       })
     }
 
-    // Asegurar columnas en PostgreSQL si aún no existen
+    // Asegurar columnas en PostgreSQL y resolver el compositor real por ID o email
+    let finalComposerId = composer_id ? String(composer_id).trim() : ""
+    let composerInfo: any = null
+
     const pgClient = getPgClient()
     try {
       await pgClient.connect()
       await ensureScoreColumns(pgClient)
+
+      if (finalComposerId) {
+        const cById = await pgClient.query("SELECT * FROM composer WHERE id = $1 LIMIT 1;", [finalComposerId])
+        if (cById.rows.length > 0) {
+          composerInfo = cById.rows[0]
+          finalComposerId = composerInfo.id
+        }
+      }
+
+      if (!composerInfo && composer_email && String(composer_email).trim()) {
+        const cByEmail = await pgClient.query(
+          "SELECT * FROM composer WHERE LOWER(email) = LOWER($1) LIMIT 1;",
+          [String(composer_email).trim()]
+        )
+        if (cByEmail.rows.length > 0) {
+          composerInfo = cByEmail.rows[0]
+          finalComposerId = composerInfo.id
+        }
+      }
     } finally {
       await pgClient.end().catch(() => {})
-    }
-
-    // Resolve or find composer
-    let finalComposerId = composer_id
-    let composerInfo: any = null
-
-    if (finalComposerId) {
-      const composers = await composerModuleService.listComposers({ id: finalComposerId }, { take: 1 })
-      if (composers && composers.length > 0) {
-        composerInfo = composers[0]
-      }
     }
 
     if (!finalComposerId) {
@@ -168,21 +286,13 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
 
     const ismn = `979-0-901314-${Math.floor(10 + Math.random() * 90)}-${Math.floor(1 + Math.random() * 9)}`
 
-    // Traducción automática asistida si no se proporcionó descripción en inglés
-    let finalDescriptionEn: string | null = (req.body as any)?.description_en || null;
-    if (!finalDescriptionEn && description && description.trim()) {
-      try {
-        const transUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=en&dt=t&q=${encodeURIComponent(description)}`;
-        const transRes = await fetch(transUrl);
-        if (transRes.ok) {
-          const transJson: any = await transRes.json();
-          if (Array.isArray(transJson) && Array.isArray(transJson[0])) {
-            finalDescriptionEn = transJson[0].map((s: any) => s[0]).join('');
-          }
-        }
-      } catch (err: any) {
-        console.warn("Auto-traducción en backend omitida:", err.message);
-      }
+    // Traducción automática bidireccional (ES <-> EN) según el idioma en que escriba el compositor
+    let finalDescriptionEs: string | null = null
+    let finalDescriptionEn: string | null = (req.body as any)?.description_en || null
+    if (description && String(description).trim()) {
+      const pair = await resolveBilingualPair(String(description).trim(), null, finalDescriptionEn)
+      finalDescriptionEs = pair.es
+      finalDescriptionEn = pair.en
     }
 
     const newScore = await scoreModuleService.createScores({
@@ -194,7 +304,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       price_cop: Number(price_cop),
       price_usd: Number(price_usd),
       audio_sample_url: audio_preview_url || null,
-      description_es: description || null,
+      description_es: finalDescriptionEs,
       description_en: finalDescriptionEn,
       pages_count: Number(pages_count) || 4,
       tonality: tonality || null,

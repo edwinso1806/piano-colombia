@@ -7,6 +7,9 @@ import Footer from "@/components/Footer";
 import SaveScoreButton from "@/components/SaveScoreButton";
 import TiendaClient from "@/components/TiendaClient";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 const DIFFICULTY_LEVELS = ["Principiante", "Intermedio", "Avanzado", "Virtuoso"] as const;
 type DifficultyLevel = (typeof DIFFICULTY_LEVELS)[number];
 
@@ -112,8 +115,8 @@ export default async function TiendaPage({
           previewPages: (Array.isArray(s.preview_images) ? s.preview_images : (typeof s.preview_images === "string" ? [s.preview_images] : []))
             .map((url: string) => resolveMediaUrl(url))
             .filter(Boolean),
-          description: s.description_es || s.description || "Edición filológica y digital de alta calidad con licencias oficiales.",
-          description_es: s.description_es || s.description,
+          description: s.description_es || s.description || "",
+          description_es: s.description_es || s.description || "",
           description_en: s.description_en || null,
         };
       })

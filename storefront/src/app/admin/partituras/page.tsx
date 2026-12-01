@@ -85,8 +85,8 @@ export default function AdminPartiturasPage() {
   // Notification Banner
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const fetchScores = async () => {
-    setLoading(true);
+  const fetchScores = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await getAdminScoresQueue();
       if (data && Array.isArray(data)) {
@@ -95,12 +95,12 @@ export default function AdminPartiturasPage() {
     } catch (err: any) {
       console.warn("Error cargando partituras:", err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchScores();
+    fetchScores(false);
   }, []);
 
   const handleApprove = async (score: ScoreItem) => {
@@ -108,13 +108,28 @@ export default function AdminPartiturasPage() {
     setFeedback(null);
     try {
       const res = await approveScoreAdmin(score.id);
+      // Actualización inmediata en el estado local sin necesidad de recargar la página
+      setScores((prev) =>
+        prev.map((item) =>
+          item.id === score.id
+            ? {
+                ...item,
+                status: "APPROVED",
+                rejection_notes: undefined,
+                unpublish_reason: undefined,
+                unpublished_at: undefined,
+                unpublished_by: undefined,
+              }
+            : item
+        )
+      );
       setFeedback({
         type: "success",
         message: res?.recipient
           ? `✅ Partitura "${score.title}" aprobada y publicada en la tienda. Correo de confirmación enviado a ${res.recipient}.`
           : `✅ Partitura "${score.title}" aprobada y publicada en la tienda. Correo de notificación enviado al compositor.`,
       });
-      await fetchScores();
+      fetchScores(true);
     } catch (err: any) {
       setFeedback({
         type: "error",
@@ -139,16 +154,26 @@ export default function AdminPartiturasPage() {
     setActionLoading(true);
     setFeedback(null);
     try {
-      const res = await rejectScoreAdmin(selectedScoreForReject.id, rejectionReason.trim());
+      const reasonClean = rejectionReason.trim();
+      const targetId = selectedScoreForReject.id;
+      const targetTitle = selectedScoreForReject.title;
+      const res = await rejectScoreAdmin(targetId, reasonClean);
+      setScores((prev) =>
+        prev.map((item) =>
+          item.id === targetId
+            ? { ...item, status: "REJECTED", rejection_notes: reasonClean }
+            : item
+        )
+      );
       setFeedback({
         type: "success",
         message: res?.recipient
-          ? `⚠️ Partitura "${selectedScoreForReject.title}" rechazada. Se enviaron las observaciones por correo electrónico a ${res.recipient} para su subsanación.`
-          : `⚠️ Partitura "${selectedScoreForReject.title}" rechazada. Se enviaron las observaciones por correo al autor para su subsanación.`,
+          ? `⚠️ Partitura "${targetTitle}" rechazada. Se enviaron las observaciones por correo electrónico a ${res.recipient} para su subsanación.`
+          : `⚠️ Partitura "${targetTitle}" rechazada. Se enviaron las observaciones por correo al autor para su subsanación.`,
       });
       setSelectedScoreForReject(null);
       setRejectionReason("");
-      await fetchScores();
+      fetchScores(true);
     } catch (err: any) {
       setFeedback({
         type: "error",
@@ -173,16 +198,32 @@ export default function AdminPartiturasPage() {
     setActionLoading(true);
     setFeedback(null);
     try {
-      const res = await unpublishScoreAdmin(selectedScoreForUnpublish.id, unpublishReason.trim());
+      const reasonClean = unpublishReason.trim();
+      const targetId = selectedScoreForUnpublish.id;
+      const targetTitle = selectedScoreForUnpublish.title;
+      const res = await unpublishScoreAdmin(targetId, reasonClean);
+      setScores((prev) =>
+        prev.map((item) =>
+          item.id === targetId
+            ? {
+                ...item,
+                status: "ARCHIVED",
+                unpublish_reason: reasonClean,
+                unpublished_by: "admin",
+                unpublished_at: new Date().toISOString(),
+              }
+            : item
+        )
+      );
       setFeedback({
         type: "success",
         message: res?.recipient
-          ? `📦 Partitura "${selectedScoreForUnpublish.title}" retirada de la tienda. Se notificó al autor (${res.recipient}) con el motivo indicado.`
-          : `📦 Partitura "${selectedScoreForUnpublish.title}" retirada de la tienda con éxito.`,
+          ? `📦 Partitura "${targetTitle}" retirada de la tienda. Se notificó al autor (${res.recipient}) con el motivo indicado.`
+          : `📦 Partitura "${targetTitle}" retirada de la tienda con éxito.`,
       });
       setSelectedScoreForUnpublish(null);
       setUnpublishReason("");
-      await fetchScores();
+      fetchScores(true);
     } catch (err: any) {
       setFeedback({
         type: "error",

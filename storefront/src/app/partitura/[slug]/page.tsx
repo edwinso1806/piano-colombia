@@ -3,6 +3,9 @@ import { MOCK_SCORES, MOCK_COMPOSERS } from "@/lib/mock-data";
 import { getUsdCopExchangeRate, getRealisticScorePriceUSD } from "@/lib/exchange-rate-service";
 import PartituraDetailClient from "@/components/PartituraDetailClient";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 const MEDUSA_URL = process.env.NEXT_PUBLIC_MEDUSA_BACKEND_URL || "http://localhost:9000";
 const PUBLISHABLE_KEY =
   process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY ||

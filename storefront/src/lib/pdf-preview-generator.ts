@@ -175,22 +175,49 @@ export interface GeneratedScorePreviewsResult {
 }
 
 /**
+ * Contador binario de respaldo para leer el número real de páginas de un PDF
+ * incluso si el visor PDF.js externo falla o tarda en cargar.
+ */
+function countPdfPagesFromBuffer(arrayBuffer: ArrayBuffer): number {
+  try {
+    const bytes = new Uint8Array(arrayBuffer)
+    let text = ""
+    const chunkSize = 65536
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      text += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + chunkSize)))
+    }
+    // 1. Buscar entradas de diccionario /Type /Page (excluyendo /Pages)
+    const pageMatches = text.match(/\/Type\s*\/Page\b(?!s)/g)
+    if (pageMatches && pageMatches.length > 0) {
+      return pageMatches.length
+    }
+    // 2. Respaldo: buscar el mayor /Count N en el árbol /Pages
+    const countMatches = [...text.matchAll(/\/Count\s+(\d+)/g)].map((m) => parseInt(m[1], 10)).filter((n) => !isNaN(n) && n > 0)
+    if (countMatches.length > 0) {
+      return Math.max(...countMatches)
+    }
+  } catch (_) {}
+  return 1
+}
+
+/**
  * Extrae de 2 a 3 imágenes difuminadas con marca de agua a partir de un archivo File PDF
  */
 export async function generateScoreBlurredPreviews(
   file: File,
   scoreTitle: string = "Partitura"
 ): Promise<GeneratedScorePreviewsResult> {
+  let fileBuffer: ArrayBuffer | null = null
   try {
+    fileBuffer = await file.arrayBuffer()
     const pdfjs = await loadPdfJsScript()
     if (!pdfjs) {
       throw new Error("No se pudo inicializar PDF.js")
     }
 
-    const arrayBuffer = await file.arrayBuffer()
-    const loadingTask = pdfjs.getDocument({ data: arrayBuffer })
+    const loadingTask = pdfjs.getDocument({ data: fileBuffer.slice(0) })
     const pdfDoc = await loadingTask.promise
-    const numPages: number = pdfDoc.numPages || 1
+    const numPages: number = pdfDoc.numPages || countPdfPagesFromBuffer(fileBuffer)
 
     // Determinar cuántas páginas procesar: de 2 a 3 (mínimo 2 si el PDF tiene 2+, o hasta 3)
     const pagesToRenderCount = Math.min(Math.max(numPages >= 2 ? 2 : 1, Math.min(numPages, 3)), 3)
@@ -241,7 +268,11 @@ export async function generateScoreBlurredPreviews(
     }
   } catch (err) {
     console.warn("⚠️ PDF.js falló o no está disponible en este entorno. Generando vistas previas de protección alternativas:", err)
-    // Generamos 3 imágenes fallback impecables
+    let fallbackCount = 1
+    try {
+      const buf = fileBuffer || (await file.arrayBuffer())
+      fallbackCount = countPdfPagesFromBuffer(buf)
+    } catch (_) {}
     const fallbacks = [
       generateFallbackPreview(1, scoreTitle),
       generateFallbackPreview(2, scoreTitle),
@@ -249,7 +280,7 @@ export async function generateScoreBlurredPreviews(
     ]
     return {
       previewImages: fallbacks,
-      pagesCount: 3,
+      pagesCount: fallbackCount,
     }
   }
 }

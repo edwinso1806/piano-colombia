@@ -1,6 +1,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { Client } from "pg"
 import { getAdminAndModeratorEmailsFromDB } from "../../../../lib/admin-recipient-service"
+import { resolveBilingualPair } from "../../../../lib/auto-translate"
 import {
   sendEmail,
   generateComposerProfileUpdatedAdminNotificationHTML,
@@ -179,20 +180,18 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
 
     const wasApproved = previousStatus === "APPROVED"
 
-    // Auto-traducir biografía al inglés si el compositor solo la escribió en español
+    // Auto-traducir biografía bidireccionalmente (ES <-> EN) a partir de un único texto
+    let resolvedBioEs = bio_es
     let resolvedBioEn = bio_en
-    if (bio_es && typeof bio_es === "string" && bio_es.trim() && (!bio_en || !String(bio_en).trim())) {
-      try {
-        const transUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=en&dt=t&q=${encodeURIComponent(bio_es.trim())}`
-        const transRes = await fetch(transUrl)
-        if (transRes.ok) {
-          const transJson: any = await transRes.json()
-          if (Array.isArray(transJson) && Array.isArray(transJson[0])) {
-            resolvedBioEn = transJson[0].map((s: any) => s[0]).join("")
-          }
-        }
-      } catch (err: any) {
-        console.warn("⚠️ [COMPOSER PROFILE] Auto-traducción de bio_es omitida:", err.message)
+    const singleBioInput = (req.body as any)?.bio
+    if (singleBioInput !== undefined || bio_es !== undefined || bio_en !== undefined) {
+      const pair = await resolveBilingualPair(singleBioInput, bio_es, bio_en)
+      if (pair.es !== null || pair.en !== null) {
+        resolvedBioEs = pair.es
+        resolvedBioEn = pair.en
+      } else if (singleBioInput === "" || (bio_es === "" && !bio_en)) {
+        resolvedBioEs = ""
+        resolvedBioEn = ""
       }
     }
 
@@ -204,7 +203,7 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
       artistic_name,
       phone,
       region,
-      bio_es,
+      resolvedBioEs,
       resolvedBioEn,
       photo_url,
       birth_date !== undefined ? (birth_date || null) : null,

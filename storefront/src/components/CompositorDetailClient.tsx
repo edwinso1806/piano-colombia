@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import SaveScoreButton from "@/components/SaveScoreButton";
 import { resolveMediaUrl } from "@/lib/api-client";
+import { translateDynamic } from "@/lib/translate-client";
 
 interface CompositorDetailClientProps {
   composer: {
@@ -40,53 +41,65 @@ export default function CompositorDetailClient({ composer }: CompositorDetailCli
   const { t, language } = useLanguage();
   const isEn = language === "en";
 
-  const [translatedBioEn, setTranslatedBioEn] = useState<string | null>(null);
-  const [translatedScoreDescs, setTranslatedScoreDescs] = useState<Record<string, string>>({});
+  const [translatedBio, setTranslatedBio] = useState<{ es?: string; en?: string }>({});
+  const [translatedScoreDescs, setTranslatedScoreDescs] = useState<Record<string, { es?: string; en?: string }>>({});
 
-  // Traducción automática en cliente si el compositor o sus obras no tienen texto en inglés
+  // Traducción automática bidireccional (ES <-> EN) vía /api/translate (sin bloqueos CORS)
   useEffect(() => {
     let active = true;
-    if (!isEn) return;
+    const targetLang: "es" | "en" = isEn ? "en" : "es";
 
-    const translateText = async (text: string): Promise<string | null> => {
-      try {
-        const res = await fetch(
-          `https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=en&dt=t&q=${encodeURIComponent(text)}`
-        );
-        if (res.ok) {
-          const json = await res.json();
-          if (Array.isArray(json) && Array.isArray(json[0])) {
-            return json[0].map((s: any) => s[0]).join("");
-          }
+    const rawBioEs = (composer.bio_es || "").trim();
+    const rawBioEn = (composer.bio_en || "").trim();
+    const bioSource = rawBioEs || rawBioEn;
+    const bioSame = rawBioEs && rawBioEn && rawBioEs.toLowerCase() === rawBioEn.toLowerCase();
+
+    const needsBioTranslation =
+      bioSource &&
+      !translatedBio[targetLang] &&
+      (isEn ? (!rawBioEn || bioSame) : (!rawBioEs || bioSame));
+
+    if (needsBioTranslation) {
+      translateDynamic(bioSource, targetLang).then((tr) => {
+        if (active && tr) {
+          setTranslatedBio((prev) => ({ ...prev, [targetLang]: tr }));
         }
-      } catch (_) {}
-      return null;
-    };
-
-    if (!composer.bio_en?.trim() && composer.bio_es?.trim() && !translatedBioEn) {
-      translateText(composer.bio_es.trim()).then((tr) => {
-        if (active && tr) setTranslatedBioEn(tr);
       });
     }
 
-    const scoresToTranslate = (composer.scores || []).filter(
-      (s: any) => !s.description_en?.trim() && (s.description_es?.trim() || s.description?.trim()) && !translatedScoreDescs[s.id]
-    );
+    const scoresToTranslate = (composer.scores || []).filter((s: any) => {
+      const rEs = (s.description_es || s.description || "").trim();
+      const rEn = (s.description_en || "").trim();
+      const src = rEs || rEn;
+      if (!src) return false;
+      if (translatedScoreDescs[s.id]?.[targetLang]) return false;
+      const same = rEs && rEn && rEs.toLowerCase() === rEn.toLowerCase();
+      return isEn ? (!rEn || same) : (!rEs || same);
+    });
+
     if (scoresToTranslate.length > 0) {
       Promise.all(
         scoresToTranslate.map(async (s: any) => {
-          const src = (s.description_es || s.description || "").trim();
-          const tr = await translateText(src);
+          const src = (s.description_es || s.description || s.description_en || "").trim();
+          const tr = await translateDynamic(src, targetLang);
           return [s.id, tr] as const;
         })
       ).then((entries) => {
         if (!active) return;
-        const next: Record<string, string> = {};
+        const updates: Record<string, { es?: string; en?: string }> = {};
         for (const [id, tr] of entries) {
-          if (tr) next[id] = tr;
+          if (tr) {
+            updates[id] = { ...(translatedScoreDescs[id] || {}), [targetLang]: tr };
+          }
         }
-        if (Object.keys(next).length > 0) {
-          setTranslatedScoreDescs((prev) => ({ ...prev, ...next }));
+        if (Object.keys(updates).length > 0) {
+          setTranslatedScoreDescs((prev) => {
+            const merged = { ...prev };
+            for (const [id, val] of Object.entries(updates)) {
+              merged[id] = { ...(merged[id] || {}), ...val };
+            }
+            return merged;
+          });
         }
       });
     }
@@ -100,9 +113,13 @@ export default function CompositorDetailClient({ composer }: CompositorDetailCli
     composer.artistic_name ||
     (composer.first_name ? `${composer.first_name} ${composer.last_name || ""}`.trim() : (isEn ? "Composer" : "Compositor"));
 
+  const rawBioEs = (composer.bio_es || "").trim();
+  const rawBioEn = (composer.bio_en || "").trim();
+  const hasDistinctBioEn = Boolean(rawBioEn && rawBioEn.toLowerCase() !== rawBioEs.toLowerCase());
+
   const bio = isEn
-    ? (composer.bio_en?.trim() || translatedBioEn || composer.bio_es?.trim() || "")
-    : (composer.bio_es?.trim() || composer.bio_en?.trim() || "");
+    ? ((hasDistinctBioEn ? rawBioEn : "") || translatedBio.en || rawBioEn || rawBioEs || "")
+    : (translatedBio.es || rawBioEs || rawBioEn || "");
 
   const location = composer.region || "Colombia";
   const initials = composerName
@@ -182,14 +199,17 @@ export default function CompositorDetailClient({ composer }: CompositorDetailCli
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {composerScores.map((score: any) => {
               const difficultyLabel = formatDifficulty(score.difficulty, isEn);
+              const rawSEs = (score.description_es || score.description || "").trim();
+              const rawSEn = (score.description_en || "").trim();
+              const hasDistinctSEn = Boolean(rawSEn && rawSEn.toLowerCase() !== rawSEs.toLowerCase());
               const description = (
                 isEn
-                  ? score.description_en?.trim() ||
-                    translatedScoreDescs[score.id] ||
-                    score.description_es?.trim() ||
-                    score.description?.trim() ||
+                  ? (hasDistinctSEn ? rawSEn : "") ||
+                    translatedScoreDescs[score.id]?.en ||
+                    rawSEn ||
+                    rawSEs ||
                     ""
-                  : score.description_es?.trim() || score.description?.trim() || ""
+                  : translatedScoreDescs[score.id]?.es || rawSEs || rawSEn || ""
               ).trim();
 
               return (

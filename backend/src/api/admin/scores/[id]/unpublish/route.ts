@@ -120,36 +120,38 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     console.warn("⚠️ [UNPUBLISH SCORE ADMIN] updateScores omitido:", err.message)
   }
 
-  // 6. Enviar notificación por correo al compositor
+  // 6. Enviar notificación por correo al compositor en segundo plano (no bloqueante)
   if (composerData && composerData.email) {
     recipientEmail = composerData.email.trim()
+    emailDispatched = true
     const composerFullName = `${composerData.first_name || ""} ${composerData.last_name || ""}`.trim()
     const artisticName = composerData.artistic_name || composerFullName || "Estimado(a) Maestro(a)"
     const composerLang = composerData.preferred_language === "en" ? "en" : "es"
 
-    try {
-      const html = generateScoreUnpublishedByAdminNotificationHTML({
-        composerName: composerFullName || artisticName,
-        artisticName,
-        scoreTitle: existingScore.title,
-        reason: unpublishReason,
-        salesCount,
-        dashboardUrl: `${STOREFRONT_URL}/compositor/dashboard?tab=partituras`,
-        lang: composerLang,
-      })
+    ;(async () => {
+      try {
+        const html = generateScoreUnpublishedByAdminNotificationHTML({
+          composerName: composerFullName || artisticName,
+          artisticName,
+          scoreTitle: existingScore.title,
+          reason: unpublishReason,
+          salesCount,
+          dashboardUrl: `${STOREFRONT_URL}/compositor/dashboard?tab=partituras`,
+          lang: composerLang,
+        })
 
-      const sendRes = await sendEmail({
-        to: recipientEmail,
-        bcc: [process.env.SUPPORT_EMAIL || "soporte@pianocolombia.com", "edwin.soto@globalbit.co"],
-        subject: EMAIL_SUBJECTS.scoreUnpublishedByAdmin[composerLang](existingScore.title),
-        html,
-      })
+        const sendRes = await sendEmail({
+          to: recipientEmail,
+          bcc: [process.env.SUPPORT_EMAIL || "soporte@pianocolombia.com", "edwin.soto@globalbit.co"],
+          subject: EMAIL_SUBJECTS.scoreUnpublishedByAdmin[composerLang](existingScore.title),
+          html,
+        })
 
-      emailDispatched = !!sendRes?.success
-      console.log(`📧 [SCORE UNPUBLISHED BY ADMIN] Notificación despachada a ${recipientEmail} (Resultado: ${emailDispatched ? "Éxito" : "Fallo"})`)
-    } catch (emailErr: any) {
-      console.error(`❌ [SCORE UNPUBLISHED BY ADMIN] Error enviando correo a ${recipientEmail}:`, emailErr.message)
-    }
+        console.log(`📧 [SCORE UNPUBLISHED BY ADMIN] Notificación despachada a ${recipientEmail} (Resultado: ${sendRes?.success ? "Éxito" : "Fallo"})`)
+      } catch (emailErr: any) {
+        console.error(`❌ [SCORE UNPUBLISHED BY ADMIN] Error enviando correo a ${recipientEmail}:`, emailErr.message)
+      }
+    })().catch(() => {})
   } else {
     console.warn(`⚠️ [SCORE UNPUBLISHED BY ADMIN] Partitura "${existingScore.title}" sin correo de autor asociado.`)
   }
@@ -160,7 +162,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     sales_count: salesCount,
     email_sent: emailDispatched,
     recipient: recipientEmail || null,
-    message: emailDispatched
+    message: recipientEmail
       ? `Partitura retirada de la tienda. Se notificó al autor (${recipientEmail}) con el motivo ingresado.`
       : "Partitura retirada de la tienda exitosamente.",
   })

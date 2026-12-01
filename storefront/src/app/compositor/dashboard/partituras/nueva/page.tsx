@@ -32,7 +32,7 @@ export default function NuevaPartituraPage() {
   const [audioLink, setAudioLink] = useState("");
   const [instrumentation, setInstrumentation] = useState("");
   const [description, setDescription] = useState("");
-  const [pagesCount, setPagesCount] = useState(4);
+  const [pagesCount, setPagesCount] = useState(0);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [showLegalModal, setShowLegalModal] = useState(false);
   const [submittingStatus, setSubmittingStatus] = useState<string>("");
@@ -288,16 +288,17 @@ export default function NuevaPartituraPage() {
       await createScoreApi({
         title,
         composer_id: composer?.id || "",
+        composer_email: composer?.email || "",
         composer_name: composer?.artistic_name || (composer?.first_name ? `${composer.first_name} ${composer.last_name || ""}`.trim() : "Compositor"),
         genre: category || "Pasillo",
-        difficulty: difficulty || "Intermedio",
+        difficulty: difficulty || "",
         price_cop: priceCOP,
         price_usd: priceUSD || Math.round(priceCOP / usdRate) || 12,
         audio_preview_url: audioLink || null,
         description: description || null,
         instrumentation: instrumentation.trim(),
         terms_accepted: true,
-        pages_count: pagesCount,
+        pages_count: pagesCount > 0 ? pagesCount : 1,
         preview_images: uploadedPreviews,
         original_pdf_url: masterPdfUrl,
         preview_pdf_url: masterPdfUrl,
@@ -604,19 +605,36 @@ export default function NuevaPartituraPage() {
                 />
               </div>
 
-              {/* Número de Páginas */}
+              {/* Número de Páginas (Automático según PDF - No editable) */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold font-montserrat text-[#111C2D]">
-                  {t("new_score.pages_count", "Número de Páginas")}
+                <label className="block text-xs font-bold font-montserrat text-[#111C2D] flex items-center justify-between gap-2">
+                  <span>{t("new_score.pages_count", "Número de Páginas")}</span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#0071BC] bg-[#F0F3FF] px-2 py-0.5 rounded-full">
+                    <span className="material-symbols-outlined text-[11px]">auto_awesome</span>
+                    {language === "en" ? "Auto from PDF" : "Automático del PDF"}
+                  </span>
                 </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={250}
-                  value={pagesCount}
-                  onChange={(e) => setPagesCount(Math.max(1, Number(e.target.value)))}
-                  className="w-full text-xs font-medium rounded-xl border border-black/5 bg-[#F0F3FF]/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC] transition-colors py-3 px-3.5 text-[#111C2D]"
-                />
+                <div className="relative">
+                  <input
+                    type="text"
+                    readOnly
+                    tabIndex={-1}
+                    value={
+                      isProcessingPdf
+                        ? (language === "en" ? "Calculating pages..." : "Calculando páginas del PDF...")
+                        : pagesCount > 0
+                        ? `${pagesCount} ${language === "en" ? (pagesCount === 1 ? "page" : "pages") : (pagesCount === 1 ? "página" : "páginas")}`
+                        : (language === "en" ? "Calculated automatically when PDF is uploaded" : "Se calcula automáticamente al subir el PDF")
+                    }
+                    className="w-full text-xs font-bold rounded-xl border border-black/10 bg-slate-100 text-[#111C2D] py-3 pl-3.5 pr-9 cursor-not-allowed select-none"
+                  />
+                  <span
+                    className="material-symbols-outlined text-sm text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    title={language === "en" ? "Read-only: calculated from PDF" : "Solo lectura: calculado del PDF"}
+                  >
+                    lock
+                  </span>
+                </div>
               </div>
 
               {/* Enlace de Audio Opcional */}

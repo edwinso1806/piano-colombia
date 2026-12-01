@@ -50,6 +50,11 @@ export async function ensureScoreSchema(client: Client): Promise<void> {
       ALTER TABLE score ADD COLUMN IF NOT EXISTS unpublish_reason text;
       ALTER TABLE score ADD COLUMN IF NOT EXISTS unpublished_at timestamptz;
       ALTER TABLE score ADD COLUMN IF NOT EXISTS unpublished_by text;
+      ALTER TABLE composer ADD COLUMN IF NOT EXISTS birth_date text;
+      ALTER TABLE composer ADD COLUMN IF NOT EXISTS death_date text;
+      ALTER TABLE composer ADD COLUMN IF NOT EXISTS terms_accepted boolean DEFAULT false;
+      ALTER TABLE composer ADD COLUMN IF NOT EXISTS commission_percentage numeric;
+      ALTER TABLE composer ADD COLUMN IF NOT EXISTS commission_fixed_cop numeric;
       
       DO $$
       BEGIN

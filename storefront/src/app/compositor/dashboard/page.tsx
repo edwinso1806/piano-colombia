@@ -288,8 +288,8 @@ function CompositorDashboardContent() {
       setEditingScore(null);
 
       // Re-cargar lista de partituras desde la base de datos
-      if (composer?.id) {
-        const data = await getComposerScoresApi(composer.id);
+      if (composer?.id || composer?.email) {
+        const data = await getComposerScoresApi(composer?.id, undefined, composer?.email);
         setScores(Array.isArray(data) ? data : data?.scores || []);
       }
     } catch (err: any) {
@@ -326,8 +326,8 @@ function CompositorDashboardContent() {
       setUnpublishReason("");
 
       // Re-cargar lista de partituras
-      if (composer?.id) {
-        const data = await getComposerScoresApi(composer.id);
+      if (composer?.id || composer?.email) {
+        const data = await getComposerScoresApi(composer?.id, undefined, composer?.email);
         setScores(Array.isArray(data) ? data : data?.scores || []);
       }
     } catch (err: any) {
@@ -358,35 +358,42 @@ function CompositorDashboardContent() {
   }, [searchParams]);
 
   // Cargar partituras reales y finanzas reales del compositor desde PostgreSQL
-  useEffect(() => {
-    async function loadData() {
-      if (!composer?.id && !composer?.email) {
-        setLoadingScores(false);
-        return;
-      }
-      try {
-        setLoadingScores(true);
-        const composerIdOrEmail = composer.id || composer.email;
-        const [scoresData, payoutsData] = await Promise.all([
-          composer.id ? getComposerScoresApi(composer.id) : Promise.resolve([]),
-          getComposerPayoutsApi(composerIdOrEmail),
-        ]);
-        setScores(scoresData || []);
-        if (payoutsData && payoutsData.success) {
-          if (payoutsData.summary) {
-            setFinancialSummary(payoutsData.summary);
-          }
-          if (payoutsData.composer?.commissionPercentage !== undefined) {
-            setCommissionPercentage(payoutsData.composer.commissionPercentage);
-          }
-        }
-      } catch (err) {
-        console.warn("Error cargando datos del panel del compositor:", err);
-      } finally {
-        setLoadingScores(false);
-      }
+  const loadComposerData = async (silent = false) => {
+    if (!composer?.id && !composer?.email) {
+      if (!silent) setLoadingScores(false);
+      return;
     }
-    loadData();
+    try {
+      if (!silent) setLoadingScores(true);
+      const composerIdOrEmail = composer.id || composer.email;
+      const [scoresData, payoutsData] = await Promise.all([
+        getComposerScoresApi(composer.id, undefined, composer.email),
+        getComposerPayoutsApi(composerIdOrEmail),
+      ]);
+      setScores(Array.isArray(scoresData) ? scoresData : []);
+      if (payoutsData && payoutsData.success) {
+        if (payoutsData.summary) {
+          setFinancialSummary(payoutsData.summary);
+        }
+        if (payoutsData.composer?.commissionPercentage !== undefined) {
+          setCommissionPercentage(payoutsData.composer.commissionPercentage);
+        }
+      }
+    } catch (err) {
+      console.warn("Error cargando datos del panel del compositor:", err);
+    } finally {
+      if (!silent) setLoadingScores(false);
+    }
+  };
+
+  useEffect(() => {
+    loadComposerData(false);
+  }, [composer?.id, composer?.email, activeMainTab]);
+
+  useEffect(() => {
+    const onFocus = () => loadComposerData(true);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, [composer?.id, composer?.email]);
 
   const activeName =
