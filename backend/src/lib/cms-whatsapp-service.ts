@@ -31,8 +31,8 @@ export const DEFAULT_CMS_WHATSAPP_SETTINGS: CmsWhatsAppSettings = {
     agent_name_en: "Sales & Customer Support",
     response_time_es: "Responde habitualmente en pocos minutos",
     response_time_en: "Usually replies in a few minutes",
-    welcome_bubble_es: "¡Hola! 👋 Bienvenido a la tienda oficial de Piano Colombia. ¿Tienes dudas con alguna partitura, formato Urtext o proceso de pago? Escríbenos y te ayudamos de inmediato.",
-    welcome_bubble_en: "Hello! 👋 Welcome to the official Piano Colombia store. Do you have questions about sheet music, Urtext editions, or payments? Chat with us and we'll help right away.",
+    welcome_bubble_es: "¡Hola! 👋 Bienvenido a la tienda oficial de Piano Colombia. ¿Tienes dudas con alguna partitura, formato digital o proceso de pago? Escríbenos y te ayudamos de inmediato.",
+    welcome_bubble_en: "Hello! 👋 Welcome to the official Piano Colombia store. Do you have questions about sheet music, digital editions, or payments? Chat with us and we'll help right away.",
     is_active: true,
   },
   composer_support: {

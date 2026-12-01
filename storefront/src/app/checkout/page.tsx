@@ -351,8 +351,8 @@ export default function CheckoutPage() {
           type: "success",
           title: isEn ? "Payment Approved" : "¡Pago Aprobado con Éxito!",
           message: isEn
-            ? "Your payment was approved! Your official Urtext sheet music is ready for download."
-            : "¡Pago aprobado con éxito! Tu partitura oficial Urtext está lista para descargar.",
+            ? "Your payment was approved! Your official digital sheet music is ready for download."
+            : "¡Pago aprobado con éxito! Tu partitura oficial digital está lista para descargar.",
         });
       } else {
         const isSandbox = (process.env.NEXT_PUBLIC_WOMPI_PUBLIC_KEY || "pub_test").includes("test");
@@ -579,7 +579,7 @@ export default function CheckoutPage() {
               </h1>
               <p className="text-xs sm:text-sm text-[#4C4546] leading-relaxed font-medium">
                 {isEn
-                  ? "Your transaction was securely processed through the Wompi Gateway. The official Urtext digital score has been stamped with your legal nominative watermark and sent to your email."
+                  ? "Your transaction was securely processed through the Wompi Gateway. The official digital score has been stamped with your legal nominative watermark and sent to your email."
                   : "Tu transacción ha sido procesada de forma segura mediante la Pasarela Oficial Wompi. Se ha generado la versión digital autorizada de tu partitura estampada con tus datos legales y enviada a tu correo."}
               </p>
             </div>
@@ -694,8 +694,8 @@ export default function CheckoutPage() {
                   </div>
                   <p className="text-xs text-[#4C4546] leading-relaxed font-medium">
                     {isEn
-                      ? "The nominative legal license and Urtext digital PDF will be officially issued to:"
-                      : "La licencia legal nominativa y el archivo digital PDF Urtext se emitirán oficialmente a nombre de:"}{" "}
+                      ? "The nominative legal license and digital PDF score will be officially issued to:"
+                      : "La licencia legal nominativa y el archivo digital PDF se emitirán oficialmente a nombre de:"}{" "}
                     <strong className="text-[#111C2D]">{customer.fullName} ({customer.email})</strong>.
                   </p>
                 </div>
@@ -714,8 +714,8 @@ export default function CheckoutPage() {
                       </div>
                       <p className="text-xs text-amber-900 leading-relaxed font-medium">
                         {isEn
-                          ? "To protect your intellectual property rights, issue your nominative legal Urtext license, and access your downloads in your private library, you must sign in before proceeding."
-                          : "Para emitir tu licencia legal nominativa Urtext, proteger tus derechos de autor y almacenar tus partituras en tu biblioteca privada, es obligatorio iniciar sesión antes de pagar."}
+                          ? "To protect your intellectual property rights, issue your nominative legal license, and access your downloads in your private library, you must sign in before proceeding."
+                          : "Para emitir tu licencia legal nominativa, proteger tus derechos de autor y almacenar tus partituras en tu biblioteca privada, es obligatorio iniciar sesión antes de pagar."}
                       </p>
                     </div>
                   </div>

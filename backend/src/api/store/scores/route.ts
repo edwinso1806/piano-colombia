@@ -2,16 +2,43 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { SCORE_MODULE } from "../../../modules/score"
 import { COMPOSER_MODULE } from "../../../modules/composer"
 import { getAdminAndModeratorEmailsFromDB } from "../../../lib/admin-recipient-service"
+import { Client } from "pg"
 import {
   sendEmail,
   generateScoreSubmittedAdminNotificationHTML,
+  generateComposerScoreSubmittedConfirmationHTML,
   extractLanguage,
   EMAIL_SUBJECTS,
   STOREFRONT_URL,
 } from "../../../lib/resend-mailer"
 
+import { ensureScoreSchema } from "../../../lib/score-db-helper"
+
+function getPgClient() {
+  return new Client({
+    connectionString: process.env.DATABASE_URL || "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db"
+  })
+}
+
+async function ensureScoreColumns(client: Client) {
+  try {
+    await ensureScoreSchema(client)
+  } catch (err: any) {
+    console.warn("⚠️ [ensureScoreColumns]:", err.message)
+  }
+}
+
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   try {
+    const pgClient = getPgClient()
+    try {
+      await pgClient.connect()
+      await ensureScoreColumns(pgClient)
+    } catch (_) {
+    } finally {
+      await pgClient.end().catch(() => {})
+    }
+
     const scoreModuleService = req.scope.resolve(SCORE_MODULE)
     const composerModuleService = req.scope.resolve(COMPOSER_MODULE)
 
@@ -80,12 +107,14 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       composer_id,
       composer_name,
       genre = "Pasillo",
-      difficulty = "INTERMEDIATE",
+      difficulty = "INTERMEDIO",
       price_cop = 45000,
       price_usd = 12,
       audio_preview_url,
       description,
       tonality,
+      instrumentation,
+      terms_accepted,
       tags,
       pages_count,
       preview_images,
@@ -97,6 +126,15 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       return res.status(400).json({
         message: "El título de la partitura es obligatorio",
       })
+    }
+
+    // Asegurar columnas en PostgreSQL si aún no existen
+    const pgClient = getPgClient()
+    try {
+      await pgClient.connect()
+      await ensureScoreColumns(pgClient)
+    } finally {
+      await pgClient.end().catch(() => {})
     }
 
     // Resolve or find composer
@@ -159,7 +197,9 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       description_es: description || null,
       description_en: finalDescriptionEn,
       pages_count: Number(pages_count) || 4,
-      tonality: tonality || "Mi menor",
+      tonality: tonality || null,
+      instrumentation: instrumentation ? String(instrumentation).trim() : null,
+      terms_accepted: Boolean(terms_accepted),
       status: "IN_REVIEW" as any,
       is_featured: false,
       preview_images: (Array.isArray(preview_images) ? preview_images : []) as any,
@@ -167,37 +207,63 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       original_pdf_url: original_pdf_url || `/master-scores/${slug}-master.pdf`,
     })
 
-    // Enviar notificación por correo a Administradores y Moderadores
-    try {
-      const lang = extractLanguage(req)
-      const adminRecipients = await getAdminAndModeratorEmailsFromDB(req)
-      const composerFullName = `${composerInfo?.first_name || ""} ${composerInfo?.last_name || ""}`.trim()
-      const composerDisplayName = composerInfo?.artistic_name || composerFullName || composer_name || "Compositor PC"
-      
-      console.log(`📧 [NEW SCORE] Notificando a ${adminRecipients.length} administradores sobre nueva partitura "${title}"`)
+    // Enviar notificaciones por correo en segundo plano de forma no bloqueante (despacho asíncrono)
+    ;(async () => {
+      try {
+        const lang = extractLanguage(req)
+        const adminRecipients = await getAdminAndModeratorEmailsFromDB(req)
+        const composerFullName = `${composerInfo?.first_name || ""} ${composerInfo?.last_name || ""}`.trim()
+        const composerDisplayName = composerInfo?.artistic_name || composerFullName || composer_name || "Compositor PC"
+        
+        console.log(`📧 [NEW SCORE] Notificando en segundo plano a ${adminRecipients.length} administradores sobre nueva partitura "${title}"`)
 
-      for (const admin of adminRecipients) {
-        const html = generateScoreSubmittedAdminNotificationHTML({
-          adminName: admin.name,
-          composerName: composerFullName || composerDisplayName,
-          artisticName: composerDisplayName,
-          scoreTitle: title,
-          genre,
-          difficulty,
-          priceCop: Number(price_cop),
-          adminDashboardUrl: `${STOREFRONT_URL}/admin/partituras`,
-          lang,
+        const emailPromises: Promise<any>[] = adminRecipients.map((admin) => {
+          const html = generateScoreSubmittedAdminNotificationHTML({
+            adminName: admin.name,
+            composerName: composerFullName || composerDisplayName,
+            artisticName: composerDisplayName,
+            scoreTitle: title,
+            genre,
+            difficulty,
+            priceCop: Number(price_cop),
+            adminDashboardUrl: `${STOREFRONT_URL}/admin/partituras`,
+            lang,
+          })
+
+          return sendEmail({
+            to: admin.email,
+            subject: EMAIL_SUBJECTS.adminScoreSubmitted[lang](title),
+            html,
+          }).catch((err) => console.warn(`Error enviando correo de partitura a ${admin.email}:`, err.message))
         })
 
-        await sendEmail({
-          to: admin.email,
-          subject: EMAIL_SUBJECTS.adminScoreSubmitted[lang](title),
-          html,
-        }).catch((err) => console.warn(`Error enviando correo de partitura a ${admin.email}:`, err.message))
+        // Enviar confirmación formal de radicación de obra al correo del compositor
+        if (composerInfo?.email) {
+          const composerLang = (composerInfo.preferred_language === "en" ? "en" : "es")
+          const composerConfHtml = generateComposerScoreSubmittedConfirmationHTML({
+            composerName: composerFullName || composerDisplayName,
+            artisticName: composerDisplayName,
+            scoreTitle: title,
+            genre,
+            dashboardUrl: `${STOREFRONT_URL}/compositor/dashboard/partituras`,
+            lang: composerLang,
+          })
+
+          emailPromises.push(
+            sendEmail({
+              to: composerInfo.email,
+              subject: EMAIL_SUBJECTS.composerScoreSubmitted[composerLang](title),
+              html: composerConfHtml,
+            }).catch((err) => console.warn(`Error enviando confirmación de partitura al compositor ${composerInfo.email}:`, err.message))
+          )
+        }
+
+        await Promise.allSettled(emailPromises)
+        console.log(`✅ [NEW SCORE] Tarea de correos para "${title}" finalizada con éxito.`)
+      } catch (emailErr: any) {
+        console.warn("Error en despacho de notificaciones de partitura:", emailErr.message)
       }
-    } catch (emailErr: any) {
-      console.warn("Error en despacho de notificaciones de partitura a administradores:", emailErr.message)
-    }
+    })().catch((err) => console.warn("Error en tarea asíncrona de correos:", err.message))
 
     return res.status(201).json({
       success: true,

@@ -223,6 +223,30 @@ export const EMAIL_SUBJECTS = {
     es: "¡Bienvenido a Piano Colombia! Tu cuenta ha sido creada",
     en: "Welcome to Piano Colombia! Your account has been created",
   },
+  composerScoreSold: {
+    es: (scoreTitle: string) => `🎉 ¡Has vendido una partitura: "${scoreTitle}"! - Piano Colombia`,
+    en: (scoreTitle: string) => `🎉 You sold a sheet music score: "${scoreTitle}"! - Piano Colombia`,
+  },
+  composerScoreSubmitted: {
+    es: (scoreTitle: string) => `🎼 Tu partitura "${scoreTitle}" ha entrado a revisión técnica - Piano Colombia`,
+    en: (scoreTitle: string) => `🎼 Your sheet music "${scoreTitle}" has entered technical review - Piano Colombia`,
+  },
+  composerProfileSubmitted: {
+    es: "📋 Tu perfil de compositor ha sido enviado a revisión - Piano Colombia",
+    en: "📋 Your composer profile has been submitted for review - Piano Colombia",
+  },
+  scoreUnpublishedByAdmin: {
+    es: (scoreTitle: string) => `⚠️ Tu obra "${scoreTitle}" ha sido retirada de la tienda - Piano Colombia`,
+    en: (scoreTitle: string) => `⚠️ Your score "${scoreTitle}" has been unpublished from the store - Piano Colombia`,
+  },
+  scoreUnpublishedByComposer: {
+    es: (scoreTitle: string, composerName: string) => `📦 Obra retirada de la tienda por el autor: "${scoreTitle}" (${composerName})`,
+    en: (scoreTitle: string, composerName: string) => `📦 Score unpublished from store by author: "${scoreTitle}" (${composerName})`,
+  },
+  scoreUnpublishedComposerConfirmation: {
+    es: (scoreTitle: string) => `📦 Confirmación: Has retirado tu partitura "${scoreTitle}" de la tienda`,
+    en: (scoreTitle: string) => `📦 Confirmation: You have unpublished "${scoreTitle}" from the store`,
+  },
 }
 
 // -------------------------------------------------------------------------------------------
@@ -251,22 +275,22 @@ export function generateBuyerPurchaseHTML({
   const texts = isEn
     ? {
         docTitle: "Your Sheet Music - Piano Colombia",
-        badge: "Marketplace & Digital Urtext Archive",
+        badge: "Marketplace & Digital Sheet Music Archive",
         greeting: `Thank you for your purchase, ${buyerName}!`,
-        intro: "Your payment via Wompi has been successfully approved. Your official sheet music in Urtext PDF format is now ready for download with your <strong>personal legal license watermark</strong>.",
+        intro: "Your payment via Wompi has been successfully approved. Your official sheet music in high-resolution PDF format is now ready for download with your <strong>personal legal license watermark</strong>.",
         pieceLabel: "🎼 Piece:",
         composerLabel: "🎹 Composer:",
         paidLabel: "💳 Amount Paid:",
         tokenLabel: "Download Token:",
         ctaButton: "📥 Download Watermarked PDF",
         legalNote: "This license is personal and non-transferable. It includes 1 authorized print copy for individual study or concert performance.",
-        footer: "© 2026 Piano Colombia · Colombian Piano Heritage & Urtext Repertoire",
+        footer: "© 2026 Piano Colombia · Colombian Piano Heritage & Digital Repertoire",
       }
     : {
         docTitle: "Tu Partitura de Piano Colombia",
-        badge: "Marketplace & Archivo Digital Urtext",
+        badge: "Marketplace & Archivo Digital de Partituras",
         greeting: `¡Gracias por tu compra, ${buyerName}!`,
-        intro: "Tu pago a través de Wompi ha sido aprobado exitosamente. Ya puedes descargar tu partitura oficial en formato PDF Urtext con tu <strong>licencia legal nominativa estampada</strong>.",
+        intro: "Tu pago a través de Wompi ha sido aprobado exitosamente. Ya puedes descargar tu partitura oficial en formato PDF digital con tu <strong>licencia legal nominativa estampada</strong>.",
         pieceLabel: "🎼 Obra:",
         composerLabel: "🎹 Compositor:",
         paidLabel: "💳 Valor Pagado:",
@@ -1012,6 +1036,7 @@ export function generateComposerPayoutNotificationHTML({
   amountGrossCOP,
   platformFeeCOP,
   commissionPercentage,
+  commissionFixedCOP = 0,
   bankName,
   accountType,
   accountNumberMasked,
@@ -1027,6 +1052,7 @@ export function generateComposerPayoutNotificationHTML({
   amountGrossCOP: number
   platformFeeCOP: number
   commissionPercentage: number
+  commissionFixedCOP?: number
   bankName: string
   accountType: string
   accountNumberMasked: string
@@ -1045,6 +1071,8 @@ export function generateComposerPayoutNotificationHTML({
       maximumFractionDigits: 0,
     }).format(val || 0)
 
+  const fixedFeeText = commissionFixedCOP > 0 ? (isEn ? ` + $${commissionFixedCOP.toLocaleString("es-CO")} fixed` : ` + $${commissionFixedCOP.toLocaleString("es-CO")} fijos`) : ""
+
   const texts = isEn
     ? {
         docTitle: "Royalty Payout Receipt - Piano Colombia",
@@ -1058,8 +1086,8 @@ export function generateComposerPayoutNotificationHTML({
         soldLabel: "Sheet Music Sold in Period:",
         soldValue: `${salesCount} score(s)`,
         grossLabel: "Total Gross Sales (100%):",
-        feeLabel: `Platform Fee (${commissionPercentage}%):`,
-        netLabel: `Net to Your Account (${100 - commissionPercentage}%):`,
+        feeLabel: `Platform Fee (${commissionPercentage}%${fixedFeeText}):`,
+        netLabel: "Net to Your Account:",
         bankTitle: "🏦 Destination Bank Account:",
         accountNum: "Number:",
         transferRef: "Wompi Transfer Ref:",
@@ -1079,8 +1107,8 @@ export function generateComposerPayoutNotificationHTML({
         soldLabel: "Partituras Vendidas en el Corte:",
         soldValue: `${salesCount} obra(s)`,
         grossLabel: "Venta Bruta Total (100%):",
-        feeLabel: `Comisión Plataforma (${commissionPercentage}%):`,
-        netLabel: `Neto a Tu Cuenta (${100 - commissionPercentage}%):`,
+        feeLabel: `Comisión Plataforma (${commissionPercentage}%${fixedFeeText}):`,
+        netLabel: "Neto a Tu Cuenta:",
         bankTitle: "🏦 Cuenta Destino de Transferencia:",
         accountNum: "Número:",
         transferRef: "Ref. Transferencia Wompi:",
@@ -1763,17 +1791,17 @@ export function generateWelcomeEmailHTML({
   const texts = isEn
     ? {
         docTitle: "Welcome to Piano Colombia!",
-        badge: "Digital Urtext Sheet Music Archive",
+        badge: "Digital Sheet Music Archive",
         salutation: `Welcome, ${userName}! 🎹`,
-        body: "Your Piano Colombia account has been successfully created. You can now explore our curated catalog of Colombian piano works, save favorites, and purchase official licensed Urtext editions.",
+        body: "Your Piano Colombia account has been successfully created. You can now explore our curated catalog of Colombian piano works, save favorites, and purchase official licensed digital editions.",
         ctaButton: "Explore Sheet Music Catalog",
         footer: "© 2026 Piano Colombia · Colombian Piano Heritage & Academic Publishing",
       }
     : {
         docTitle: "¡Bienvenido a Piano Colombia!",
-        badge: "Archivo Digital de Partituras Urtext",
+        badge: "Archivo Digital de Partituras",
         salutation: `¡Bienvenido/a, ${userName}! 🎹`,
-        body: "Tu cuenta en Piano Colombia ha sido creada exitosamente. Ya puedes explorar nuestro catálogo curado de música pianística colombiana, guardar favoritos y adquirir licencias oficiales Urtext con descarga protegida.",
+        body: "Tu cuenta en Piano Colombia ha sido creada exitosamente. Ya puedes explorar nuestro catálogo curado de música pianística colombiana, guardar favoritos y adquirir licencias oficiales digitales con descarga protegida.",
         ctaButton: "Explorar Catálogo de Partituras",
         footer: "© 2026 Piano Colombia · Patrimonio Pianístico Colombiano & Edición Académica",
       }
@@ -1798,6 +1826,643 @@ export function generateWelcomeEmailHTML({
 
         <div style="margin: 28px 0; text-align: center;">
           <a href="${catalogUrl}" style="background: #FBB03B; color: #111C2D; font-weight: 900; padding: 14px 28px; border-radius: 12px; text-decoration: none; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; display: inline-block;">
+            ${texts.ctaButton}
+          </a>
+        </div>
+      </div>
+
+      <div style="border-top: 1px solid #f1f5f9; padding-top: 18px; text-align: center; font-size: 10px; color: #94a3b8;">
+        ${texts.footer}
+      </div>
+    </div>
+  </body>
+  </html>
+  `
+}
+
+// -------------------------------------------------------------------------------------------
+// 16. NOTIFICACIÓN A COMPOSITOR: PARTITURA VENDIDA (COMPOSER SCORE SOLD)
+// -------------------------------------------------------------------------------------------
+export function generateComposerScoreSoldNotificationHTML({
+  composerName,
+  artisticName,
+  scoreTitle,
+  priceCop,
+  netEarningsCop,
+  dashboardUrl = `${STOREFRONT_URL}/compositor/dashboard/pagos`,
+  lang = "es",
+}: {
+  composerName: string
+  artisticName?: string
+  scoreTitle: string
+  priceCop: number
+  netEarningsCop?: number
+  dashboardUrl?: string
+  lang?: EmailLanguage
+}) {
+  const isEn = lang === "en"
+  const name = artisticName || composerName
+  const formattedPrice = `$${Number(priceCop).toLocaleString(isEn ? "en-US" : "es-CO")} COP`
+  const estimatedNet = netEarningsCop
+    ? `$${Number(netEarningsCop).toLocaleString(isEn ? "en-US" : "es-CO")} COP`
+    : `$${Math.round(Number(priceCop) * 0.85).toLocaleString(isEn ? "en-US" : "es-CO")} COP`
+
+  const texts = isEn
+    ? {
+        docTitle: "🎉 You sold a score on Piano Colombia!",
+        badge: "🎼 Score Sale Notification",
+        subtitle: "Piano Colombia Marketplace",
+        salutation: `Congratulations, ${name}! 🎹`,
+        p1: `A customer has just purchased an authorized, watermarked copy of your sheet music <strong>"${scoreTitle}"</strong>.`,
+        detailsTitle: "Transaction Summary:",
+        scoreLabel: "Sheet Music Piece:",
+        grossLabel: "Sale Price (Gross):",
+        netLabel: "Your Royalty (Est. 85%):",
+        note: "These royalties have been accumulated into your balance and will be disbursed to your registered bank account in the upcoming scheduled payout cycle.",
+        ctaButton: "View Sales & Royalties Dashboard",
+        footer: "© 2026 Piano Colombia · Royalties & Musical Heritage Diffusion",
+      }
+    : {
+        docTitle: "🎉 ¡Has vendido una partitura en Piano Colombia!",
+        badge: "🎼 Notificación de Venta de Partitura",
+        subtitle: "Tienda Oficial Piano Colombia",
+        salutation: `¡Felicitaciones, ${name}! 🎹`,
+        p1: `Un comprador acaba de adquirir una copia autorizada con licencia nominativa de tu obra <strong>"${scoreTitle}"</strong>.`,
+        detailsTitle: "Resumen de la Venta:",
+        scoreLabel: "Obra Musical:",
+        grossLabel: "Precio de Venta:",
+        netLabel: "Tus Regalías (Est. 85%):",
+        note: "Estas regalías han sido acumuladas en tu saldo de autor y serán transferidas a tu cuenta bancaria registrada en el próximo ciclo de liquidación de pagos.",
+        ctaButton: "Ver Panel de Ventas y Regalías",
+        footer: "© 2026 Piano Colombia · Regalías y Difusión de Música Colombiana",
+      }
+
+  return `
+  <!DOCTYPE html>
+  <html>
+  <head>
+    <meta charset="utf-8">
+    <title>${texts.docTitle}</title>
+  </head>
+  <body style="font-family: Arial, sans-serif; background-color: #F9F9FF; margin: 0; padding: 24px; color: #111C2D;">
+    <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; padding: 36px; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
+      <div style="text-align: center; border-bottom: 2px solid #F0F3FF; padding-bottom: 20px;">
+        <span style="display: inline-block; padding: 4px 12px; background: #ECFDF5; color: #047857; border-radius: 20px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;">
+          ${texts.badge}
+        </span>
+        <h1 style="font-size: 24px; font-weight: 900; margin: 12px 0 4px; color: #111C2D; letter-spacing: -0.5px;">PIANO COLOMBIA</h1>
+        <p style="font-size: 11px; color: #64748b; margin: 0; font-weight: bold;">${texts.subtitle}</p>
+      </div>
+
+      <div style="padding: 24px 0;">
+        <p style="font-size: 15px; color: #111C2D; font-weight: bold; margin-top: 0;">
+          ${texts.salutation}
+        </p>
+        <p style="font-size: 13px; color: #475569; line-height: 1.6;">
+          ${texts.p1}
+        </p>
+
+        <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 16px; padding: 20px; margin: 20px 0;">
+          <h3 style="font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; color: #0071BC; margin-top: 0; margin-bottom: 12px; font-weight: 900;">
+            ${texts.detailsTitle}
+          </h3>
+          <table style="width: 100%; border-collapse: collapse; font-size: 12px; color: #111C2D;">
+            <tr>
+              <td style="padding: 6px 0; font-weight: bold; color: #64748b; width: 45%;">${texts.scoreLabel}</td>
+              <td style="padding: 6px 0; font-weight: 800; color: #0071BC;">${scoreTitle}</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; font-weight: bold; color: #64748b;">${texts.grossLabel}</td>
+              <td style="padding: 6px 0; font-weight: bold;">${formattedPrice}</td>
+            </tr>
+            <tr style="border-top: 1px solid #CBD5E1;">
+              <td style="padding: 8px 0; font-weight: 900; color: #047857;">${texts.netLabel}</td>
+              <td style="padding: 8px 0; font-weight: 900; color: #047857; font-size: 13px;">${estimatedNet}</td>
+            </tr>
+          </table>
+        </div>
+
+        <p style="font-size: 12px; color: #64748b; line-height: 1.5; margin: 20px 0;">
+          ${texts.note}
+        </p>
+
+        <div style="text-align: center; margin: 28px 0 12px;">
+          <a href="${dashboardUrl}" target="_blank" style="display: inline-block; padding: 14px 28px; background: #FBB03B; color: #111C2D; font-weight: 900; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; text-decoration: none; border-radius: 12px; box-shadow: 0 4px 12px rgba(251,176,59,0.3);">
+            ${texts.ctaButton}
+          </a>
+        </div>
+      </div>
+
+      <div style="border-top: 1px solid #f1f5f9; padding-top: 18px; text-align: center; font-size: 10px; color: #94a3b8;">
+        ${texts.footer}
+      </div>
+    </div>
+  </body>
+  </html>
+  `
+}
+
+// -------------------------------------------------------------------------------------------
+// 17. CONFIRMACIÓN A COMPOSITOR: PARTITURA ENVIADA A REVISIÓN (SCORE SUBMITTED CONFIRMATION)
+// -------------------------------------------------------------------------------------------
+export function generateComposerScoreSubmittedConfirmationHTML({
+  composerName,
+  artisticName,
+  scoreTitle,
+  genre,
+  dashboardUrl = `${STOREFRONT_URL}/compositor/dashboard/partituras`,
+  lang = "es",
+}: {
+  composerName: string
+  artisticName?: string
+  scoreTitle: string
+  genre?: string
+  dashboardUrl?: string
+  lang?: EmailLanguage
+}) {
+  const isEn = lang === "en"
+  const name = artisticName || composerName
+
+  const texts = isEn
+    ? {
+        docTitle: "Sheet Music Received for Review - Piano Colombia",
+        badge: "🎼 Editorial Review Queue",
+        subtitle: "Technical & Editorial Desk",
+        salutation: `Hello, ${name}!`,
+        p1: `We have successfully received your sheet music piece <strong>"${scoreTitle}"</strong> (${genre || "Piano Solo"}). It has entered our editorial queue for technical and musicological review.`,
+        processTitle: "🔍 Editorial Verification Steps:",
+        step1: "1. Visual engraving quality and page clarity inspection.",
+        step2: "2. Key signature, time signature, and measure number verification.",
+        step3: "3. Generation of protected preview excerpts with DRM watermark.",
+        step4: "4. Store catalog publication approval.",
+        ctaButton: "View My Scores in Dashboard",
+        footer: "© 2026 Piano Colombia · Editorial Curation & Quality Assurance",
+      }
+    : {
+        docTitle: "Partitura Recibida para Revisión - Piano Colombia",
+        badge: "🎼 Cola de Revisión Editorial",
+        subtitle: "Mesa Técnica de Curaduría",
+        salutation: `¡Hola, ${name}!`,
+        p1: `Hemos recibido exitosamente tu obra <strong>"${scoreTitle}"</strong> (${genre || "Piano Solo"}). Ha ingresado a la mesa editorial para revisión técnica y musicológica.`,
+        processTitle: "🔍 Pasos del Proceso de Curaduría:",
+        step1: "1. Inspección de legibilidad del grabado y nitidez del PDF.",
+        step2: "2. Validación de armadura, compás y numeración de compases.",
+        step3: "3. Generación de muestras protegidas con marca de agua DRM.",
+        step4: "4. Aprobación y publicación en el catálogo de la tienda.",
+        ctaButton: "Ver Mis Partituras en el Panel",
+        footer: "© 2026 Piano Colombia · Curaduría Editorial y Calidad Musical",
+      }
+
+  return `
+  <!DOCTYPE html>
+  <html>
+  <head>
+    <meta charset="utf-8">
+    <title>${texts.docTitle}</title>
+  </head>
+  <body style="font-family: Arial, sans-serif; background-color: #F9F9FF; margin: 0; padding: 24px; color: #111C2D;">
+    <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; padding: 36px; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
+      <div style="text-align: center; border-bottom: 2px solid #F0F3FF; padding-bottom: 20px;">
+        <span style="display: inline-block; padding: 4px 12px; background: #EFF6FF; color: #1E40AF; border-radius: 20px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;">
+          ${texts.badge}
+        </span>
+        <h1 style="font-size: 24px; font-weight: 900; margin: 12px 0 4px; color: #111C2D; letter-spacing: -0.5px;">PIANO COLOMBIA</h1>
+        <p style="font-size: 11px; color: #64748b; margin: 0; font-weight: bold;">${texts.subtitle}</p>
+      </div>
+
+      <div style="padding: 24px 0;">
+        <p style="font-size: 15px; color: #111C2D; font-weight: bold; margin-top: 0;">
+          ${texts.salutation}
+        </p>
+        <p style="font-size: 13px; color: #475569; line-height: 1.6;">
+          ${texts.p1}
+        </p>
+
+        <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 16px; padding: 20px; margin: 20px 0; font-size: 12px; color: #334155; line-height: 1.6;">
+          <h3 style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: #0071BC; margin-top: 0; margin-bottom: 8px; font-weight: 900;">
+            ${texts.processTitle}
+          </h3>
+          ${texts.step1}<br/>
+          ${texts.step2}<br/>
+          ${texts.step3}<br/>
+          ${texts.step4}
+        </div>
+
+        <div style="text-align: center; margin: 28px 0 12px;">
+          <a href="${dashboardUrl}" target="_blank" style="display: inline-block; padding: 14px 28px; background: #0071BC; color: #ffffff; font-weight: 900; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; text-decoration: none; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,113,188,0.3);">
+            ${texts.ctaButton}
+          </a>
+        </div>
+      </div>
+
+      <div style="border-top: 1px solid #f1f5f9; padding-top: 18px; text-align: center; font-size: 10px; color: #94a3b8;">
+        ${texts.footer}
+      </div>
+    </div>
+  </body>
+  </html>
+  `
+}
+
+// -------------------------------------------------------------------------------------------
+// 18. CONFIRMACIÓN A COMPOSITOR: PERFIL ENVIADO A REVISIÓN (PROFILE SUBMITTED CONFIRMATION)
+// -------------------------------------------------------------------------------------------
+export function generateComposerProfileSubmittedConfirmationHTML({
+  composerName,
+  artisticName,
+  dashboardUrl = `${STOREFRONT_URL}/compositor/dashboard/perfil`,
+  lang = "es",
+}: {
+  composerName: string
+  artisticName?: string
+  dashboardUrl?: string
+  lang?: EmailLanguage
+}) {
+  const isEn = lang === "en"
+  const name = artisticName || composerName
+
+  const texts = isEn
+    ? {
+        docTitle: "Profile Submitted for Review - Piano Colombia",
+        badge: "📋 Profile Review Received",
+        subtitle: "Composer Moderation Board",
+        salutation: `Hello, ${name}!`,
+        p1: "Your composer profile has been successfully submitted for editorial curation and approval. Our moderation team has been notified and is reviewing your artistic details.",
+        note: "Once approved by our administrators, you will be able to upload your sheet music to the platform. You will receive an email confirmation as soon as review is complete.",
+        ctaButton: "View My Profile",
+        footer: "© 2026 Piano Colombia · Author Accreditation & Curation",
+      }
+    : {
+        docTitle: "Perfil Enviado a Revisión - Piano Colombia",
+        badge: "📋 Perfil Recibido en Revisión",
+        subtitle: "Comité de Moderación de Autores",
+        salutation: `¡Hola, ${name}!`,
+        p1: "Tu perfil de compositor ha sido enviado exitosamente para revisión editorial y aprobación. Nuestro equipo de moderación ha sido notificado y se encuentra validando tus datos biográficos e institucionales.",
+        note: "Una vez sea aprobado por nuestros administradores, podrás publicar tus partituras en la plataforma. Te enviaremos un correo tan pronto culmine la revisión.",
+        ctaButton: "Ver Mi Perfil de Compositor",
+        footer: "© 2026 Piano Colombia · Curaduría y Acreditación de Autores",
+      }
+
+  return `
+  <!DOCTYPE html>
+  <html>
+  <head>
+    <meta charset="utf-8">
+    <title>${texts.docTitle}</title>
+  </head>
+  <body style="font-family: Arial, sans-serif; background-color: #F9F9FF; margin: 0; padding: 24px; color: #111C2D;">
+    <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; padding: 36px; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
+      <div style="text-align: center; border-bottom: 2px solid #F0F3FF; padding-bottom: 20px;">
+        <span style="display: inline-block; padding: 4px 12px; background: #EFF6FF; color: #1E40AF; border-radius: 20px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;">
+          ${texts.badge}
+        </span>
+        <h1 style="font-size: 24px; font-weight: 900; margin: 12px 0 4px; color: #111C2D; letter-spacing: -0.5px;">PIANO COLOMBIA</h1>
+        <p style="font-size: 11px; color: #64748b; margin: 0; font-weight: bold;">${texts.subtitle}</p>
+      </div>
+
+      <div style="padding: 24px 0;">
+        <p style="font-size: 15px; color: #111C2D; font-weight: bold; margin-top: 0;">
+          ${texts.salutation}
+        </p>
+        <p style="font-size: 13px; color: #475569; line-height: 1.6;">
+          ${texts.p1}
+        </p>
+
+        <p style="font-size: 12px; color: #64748b; line-height: 1.5; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 14px; margin: 20px 0;">
+          ${texts.note}
+        </p>
+
+        <div style="text-align: center; margin: 28px 0 12px;">
+          <a href="${dashboardUrl}" target="_blank" style="display: inline-block; padding: 14px 28px; background: #0071BC; color: #ffffff; font-weight: 900; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; text-decoration: none; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,113,188,0.3);">
+            ${texts.ctaButton}
+          </a>
+        </div>
+      </div>
+
+      <div style="border-top: 1px solid #f1f5f9; padding-top: 18px; text-align: center; font-size: 10px; color: #94a3b8;">
+        ${texts.footer}
+      </div>
+    </div>
+  </body>
+  </html>
+  `
+}
+
+// -------------------------------------------------------------------------------------------
+// 19. NOTIFICACIÓN DE OBRA RETIRADA DE TIENDA POR ADMINISTRACIÓN (ADMIN -> COMPOSITOR)
+// -------------------------------------------------------------------------------------------
+export function generateScoreUnpublishedByAdminNotificationHTML({
+  composerName,
+  artisticName,
+  scoreTitle,
+  reason,
+  salesCount = 0,
+  dashboardUrl = `${STOREFRONT_URL}/compositor/dashboard?tab=partituras`,
+  lang = "es",
+}: {
+  composerName: string
+  artisticName?: string
+  scoreTitle: string
+  reason: string
+  salesCount?: number
+  dashboardUrl?: string
+  lang?: EmailLanguage
+}) {
+  const isEn = lang === "en"
+  const name = artisticName || composerName
+
+  const texts = isEn
+    ? {
+        docTitle: "Score Unpublished from Store - Piano Colombia",
+        badge: "📦 Score Unpublished from Store",
+        committee: "Editorial & Store Administration",
+        salutation: `Dear ${name},`,
+        p1: `We inform you that the Piano Colombia administration has unpublished your score <strong>"${scoreTitle}"</strong> from the public store and catalog.`,
+        reasonTitle: "Reason Stated by Administration:",
+        defaultReason: "Unpublished by editorial administration decision.",
+        rightsNotice: salesCount > 0
+          ? `<strong>Preservation of buyer rights (${salesCount} purchase${salesCount > 1 ? "s" : ""}):</strong> Customers who have previously purchased this piece retain full lifetime access to download their watermarked digital license. The piece is no longer available for new purchases.`
+          : `<strong>Direct unpublishing:</strong> This piece had no registered purchases and has been immediately removed from the catalog.`,
+        republishNotice: "If you wish to make changes, update your score, or request a new review, you can do so directly from your Composer Catalog.",
+        ctaButton: "Go to Composer Catalog",
+        footer: "© 2026 Piano Colombia · Editorial & Catalog Administration",
+      }
+    : {
+        docTitle: "Obra Retirada de la Tienda - Piano Colombia",
+        badge: "📦 Obra Retirada de la Tienda",
+        committee: "Administración Editorial de Catálogo",
+        salutation: `Estimado(a) ${name},`,
+        p1: `Te informamos que la administración de Piano Colombia ha retirado tu partitura <strong>"${scoreTitle}"</strong> de la tienda pública y del catálogo comercial.`,
+        reasonTitle: "Motivo Registrado por el Administrador:",
+        defaultReason: "Retirada por disposición editorial o técnica de la administración.",
+        rightsNotice: salesCount > 0
+          ? `<strong>Conservación de derechos de compradores (${salesCount} venta${salesCount > 1 ? "s" : ""}):</strong> Los clientes que adquirieron previamente esta obra conservan su derecho legítimo a descargar su licencia digital estampada en todo momento. La partitura ya no está disponible para nuevas compras.`
+          : `<strong>Despublicación directa:</strong> Esta obra no contaba con compras registradas y ha sido desmontada de la tienda sin afectación a ningún usuario.`,
+        republishNotice: "Si deseas ajustar la partitura, corregir la información o solicitar una nueva revisión editorial para republicarla, puedes ingresar a tu Catálogo de Obras.",
+        ctaButton: "Ir a Mi Catálogo de Obras",
+        footer: "© 2026 Piano Colombia · Administración Editorial y Curaduría",
+      }
+
+  return `
+  <!DOCTYPE html>
+  <html>
+  <head>
+    <meta charset="utf-8">
+    <title>${texts.docTitle}</title>
+  </head>
+  <body style="font-family: Arial, sans-serif; background-color: #F9F9FF; margin: 0; padding: 24px; color: #111C2D;">
+    <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; padding: 36px; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
+      <div style="text-align: center; border-bottom: 2px solid #F0F3FF; padding-bottom: 20px;">
+        <span style="display: inline-block; padding: 4px 12px; background: #FEF3C7; color: #92400E; border-radius: 20px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;">
+          ${texts.badge}
+        </span>
+        <h1 style="font-size: 24px; font-weight: 900; margin: 12px 0 4px; color: #111C2D;">PIANO COLOMBIA</h1>
+        <p style="font-size: 11px; color: #64748b; margin: 0; font-weight: bold;">${texts.committee}</p>
+      </div>
+
+      <div style="padding: 24px 0;">
+        <p style="font-size: 15px; color: #111C2D; font-weight: bold; margin-top: 0;">
+          ${texts.salutation}
+        </p>
+        <p style="font-size: 13px; color: #475569; line-height: 1.6;">
+          ${texts.p1}
+        </p>
+
+        <div style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 16px; padding: 20px; margin: 20px 0;">
+          <h3 style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #92400E; margin-top: 0; margin-bottom: 8px; font-weight: 900;">
+            ${texts.reasonTitle}
+          </h3>
+          <p style="font-size: 13px; color: #78350F; line-height: 1.6; margin: 0; font-style: italic;">
+            "${reason || texts.defaultReason}"
+          </p>
+        </div>
+
+        <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px; margin: 18px 0; font-size: 12px; color: #475569; line-height: 1.6;">
+          <p style="margin: 0 0 8px;">
+            ${texts.rightsNotice}
+          </p>
+          <p style="margin: 0; color: #64748b;">
+            ${texts.republishNotice}
+          </p>
+        </div>
+
+        <div style="text-align: center; margin: 28px 0 12px;">
+          <a href="${dashboardUrl}" target="_blank" style="display: inline-block; padding: 14px 28px; background: #111C2D; color: #ffffff; font-weight: 900; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; text-decoration: none; border-radius: 12px; box-shadow: 0 4px 12px rgba(17,28,45,0.25);">
+            ${texts.ctaButton}
+          </a>
+        </div>
+      </div>
+
+      <div style="border-top: 1px solid #f1f5f9; padding-top: 18px; text-align: center; font-size: 10px; color: #94a3b8;">
+        ${texts.footer}
+      </div>
+    </div>
+  </body>
+  </html>
+  `
+}
+
+// -------------------------------------------------------------------------------------------
+// 17. NOTIFICACIÓN A ADMINISTRADORES DE OBRA DESPUBLICADA POR COMPOSITOR (COMPOSITOR -> ADMIN)
+// -------------------------------------------------------------------------------------------
+export function generateScoreUnpublishedByComposerNotificationHTML({
+  adminName,
+  composerName,
+  artisticName,
+  scoreTitle,
+  reason,
+  salesCount = 0,
+  adminDashboardUrl = `${STOREFRONT_URL}/admin/partituras`,
+  lang = "es",
+}: {
+  adminName: string
+  composerName: string
+  artisticName?: string
+  scoreTitle: string
+  reason: string
+  salesCount?: number
+  adminDashboardUrl?: string
+  lang?: EmailLanguage
+}) {
+  const isEn = lang === "en"
+  const authorDisplay = artisticName ? `${artisticName} (${composerName})` : composerName
+
+  const texts = isEn
+    ? {
+        docTitle: "Score Unpublished by Author - Piano Colombia Admin",
+        badge: "📦 Score Retired by Author",
+        salutation: `Hello, ${adminName}:`,
+        p1: `The composer <strong>${authorDisplay}</strong> has removed the score <strong>"${scoreTitle}"</strong> from the public store and catalog.`,
+        reasonTitle: "Reason Specified by Author:",
+        defaultReason: "No specific reason provided.",
+        salesInfo: `Historical Sales: ${salesCount} license${salesCount !== 1 ? "s" : ""} registered. Previous buyers retain access to download the file.`,
+        ctaButton: "View Moderation Queue",
+        footer: "© 2026 Piano Colombia · Store Management Alert",
+      }
+    : {
+        docTitle: "Obra Despublicada por el Autor - Piano Colombia Admin",
+        badge: "📦 Obra Retirada por el Compositor",
+        salutation: `Hola, ${adminName}:`,
+        p1: `El compositor <strong>${authorDisplay}</strong> ha retirado voluntariamente la partitura <strong>"${scoreTitle}"</strong> de la tienda pública y del catálogo activo.`,
+        reasonTitle: "Motivo Manifestado por el Autor:",
+        defaultReason: "Sin observaciones adicionales proporcionadas.",
+        salesInfo: `Ventas Históricas: ${salesCount} licencia${salesCount !== 1 ? "s" : ""} registrada${salesCount !== 1 ? "s" : ""}. Los compradores conservan su derecho de descarga garantizado.`,
+        ctaButton: "Ver Cola de Partituras en Admin",
+        footer: "© 2026 Piano Colombia · Alerta de Gestión de Catálogo",
+      }
+
+  return `
+  <!DOCTYPE html>
+  <html>
+  <head>
+    <meta charset="utf-8">
+    <title>${texts.docTitle}</title>
+  </head>
+  <body style="font-family: Arial, sans-serif; background-color: #F9F9FF; margin: 0; padding: 24px; color: #111C2D;">
+    <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; padding: 36px; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
+      <div style="text-align: center; border-bottom: 2px solid #F0F3FF; padding-bottom: 20px;">
+        <span style="display: inline-block; padding: 4px 12px; background: #F1F5F9; color: #334155; border-radius: 20px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;">
+          ${texts.badge}
+        </span>
+        <h1 style="font-size: 24px; font-weight: 900; margin: 12px 0 4px; color: #111C2D;">PIANO COLOMBIA</h1>
+        <p style="font-size: 11px; color: #64748b; margin: 0; font-weight: bold;">Consola Administrativa</p>
+      </div>
+
+      <div style="padding: 24px 0;">
+        <p style="font-size: 15px; color: #111C2D; font-weight: bold; margin-top: 0;">
+          ${texts.salutation}
+        </p>
+        <p style="font-size: 13px; color: #475569; line-height: 1.6;">
+          ${texts.p1}
+        </p>
+
+        <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 16px; padding: 20px; margin: 20px 0;">
+          <h3 style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #475569; margin-top: 0; margin-bottom: 8px; font-weight: 900;">
+            ${texts.reasonTitle}
+          </h3>
+          <p style="font-size: 13px; color: #1E293B; line-height: 1.6; margin: 0; font-style: italic;">
+            "${reason || texts.defaultReason}"
+          </p>
+        </div>
+
+        <p style="font-size: 12px; color: #64748b; line-height: 1.5; margin: 16px 0;">
+          📌 ${texts.salesInfo}
+        </p>
+
+        <div style="text-align: center; margin: 28px 0 12px;">
+          <a href="${adminDashboardUrl}" target="_blank" style="display: inline-block; padding: 14px 28px; background: #0071BC; color: #ffffff; font-weight: 900; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; text-decoration: none; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,113,188,0.25);">
+            ${texts.ctaButton}
+          </a>
+        </div>
+      </div>
+
+      <div style="border-top: 1px solid #f1f5f9; padding-top: 18px; text-align: center; font-size: 10px; color: #94a3b8;">
+        ${texts.footer}
+      </div>
+    </div>
+  </body>
+  </html>
+  `
+}
+
+// -------------------------------------------------------------------------------------------
+// 18. CONFIRMACIÓN AL COMPOSITOR DE SU OBRA RETIRADA (COMPOSITOR CONFIRMATION)
+// -------------------------------------------------------------------------------------------
+export function generateComposerScoreUnpublishedConfirmationHTML({
+  composerName,
+  artisticName,
+  scoreTitle,
+  reason,
+  salesCount = 0,
+  dashboardUrl = `${STOREFRONT_URL}/compositor/dashboard?tab=partituras`,
+  lang = "es",
+}: {
+  composerName: string
+  artisticName?: string
+  scoreTitle: string
+  reason: string
+  salesCount?: number
+  dashboardUrl?: string
+  lang?: EmailLanguage
+}) {
+  const isEn = lang === "en"
+  const name = artisticName || composerName
+
+  const texts = isEn
+    ? {
+        docTitle: "Unpublish Confirmation - Piano Colombia",
+        badge: "📦 Store Removal Confirmation",
+        salutation: `Dear ${name},`,
+        p1: `We confirm that you have successfully unpublished your sheet music <strong>"${scoreTitle}"</strong> from the public store of Piano Colombia.`,
+        reasonTitle: "Registered Reason:",
+        defaultReason: "Unpublished by author.",
+        rightsNotice: salesCount > 0
+          ? `<strong>Important:</strong> Customers who previously bought this piece (${salesCount} purchase${salesCount > 1 ? "s" : ""}) will continue to have access to download their purchased digital file. The score will no longer appear in the store or catalog for new buyers.`
+          : `<strong>0 Previous Sales:</strong> As this score had no prior sales, it has been cleanly removed from the public store.`,
+        republishNotice: "You can re-edit and submit this piece again whenever you wish from your composer catalog.",
+        ctaButton: "View My Catalog",
+        footer: "© 2026 Piano Colombia · Composer Services",
+      }
+    : {
+        docTitle: "Confirmación de Retiro de Tienda - Piano Colombia",
+        badge: "📦 Confirmación de Despublicación",
+        salutation: `Estimado(a) ${name},`,
+        p1: `Te confirmamos que has retirado exitosamente tu partitura <strong>"${scoreTitle}"</strong> de la tienda pública de Piano Colombia.`,
+        reasonTitle: "Motivo Registrado:",
+        defaultReason: "Retirada voluntariamente por el autor.",
+        rightsNotice: salesCount > 0
+          ? `<strong>Importante:</strong> Los usuarios que ya adquirieron tu obra (${salesCount} venta${salesCount > 1 ? "s" : ""}) conservan su derecho legal a descargar su copia con licencia en cualquier momento. La partitura ya no aparecerá en la tienda ni podrá ser adquirida por nuevos compradores.`
+          : `<strong>0 Ventas Previas:</strong> Dado que la partitura no contaba con ventas registradas, ha sido desmontada de la tienda sin compromisos de licencia pendientes.`,
+        republishNotice: "Podrás editarla y volver a enviarla a revisión editorial cuando decidas volver a publicarla.",
+        ctaButton: "Ver Mi Catálogo de Obras",
+        footer: "© 2026 Piano Colombia · Atención a Compositores",
+      }
+
+  return `
+  <!DOCTYPE html>
+  <html>
+  <head>
+    <meta charset="utf-8">
+    <title>${texts.docTitle}</title>
+  </head>
+  <body style="font-family: Arial, sans-serif; background-color: #F9F9FF; margin: 0; padding: 24px; color: #111C2D;">
+    <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; padding: 36px; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
+      <div style="text-align: center; border-bottom: 2px solid #F0F3FF; padding-bottom: 20px;">
+        <span style="display: inline-block; padding: 4px 12px; background: #EFF6FF; color: #1E40AF; border-radius: 20px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;">
+          ${texts.badge}
+        </span>
+        <h1 style="font-size: 24px; font-weight: 900; margin: 12px 0 4px; color: #111C2D;">PIANO COLOMBIA</h1>
+        <p style="font-size: 11px; color: #64748b; margin: 0; font-weight: bold;">Gestión de Catálogo de Obras</p>
+      </div>
+
+      <div style="padding: 24px 0;">
+        <p style="font-size: 15px; color: #111C2D; font-weight: bold; margin-top: 0;">
+          ${texts.salutation}
+        </p>
+        <p style="font-size: 13px; color: #475569; line-height: 1.6;">
+          ${texts.p1}
+        </p>
+
+        <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 16px; padding: 20px; margin: 20px 0;">
+          <h3 style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #475569; margin-top: 0; margin-bottom: 8px; font-weight: 900;">
+            ${texts.reasonTitle}
+          </h3>
+          <p style="font-size: 13px; color: #1E293B; line-height: 1.6; margin: 0; font-style: italic;">
+            "${reason || texts.defaultReason}"
+          </p>
+        </div>
+
+        <div style="background: #F0F3FF; border: 1px solid #D8E2FF; border-radius: 12px; padding: 16px; margin: 18px 0; font-size: 12px; color: #1E3A8A; line-height: 1.6;">
+          <p style="margin: 0 0 8px;">
+            ${texts.rightsNotice}
+          </p>
+          <p style="margin: 0; color: #3B82F6;">
+            ${texts.republishNotice}
+          </p>
+        </div>
+
+        <div style="text-align: center; margin: 28px 0 12px;">
+          <a href="${dashboardUrl}" target="_blank" style="display: inline-block; padding: 14px 28px; background: #0071BC; color: #ffffff; font-weight: 900; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; text-decoration: none; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,113,188,0.25);">
             ${texts.ctaButton}
           </a>
         </div>

@@ -20,6 +20,7 @@ interface ComposerPayout {
   status: "pending" | "paid" | "processing";
   wompiVerified: boolean;
   commissionPercentage?: number;
+  commissionFixedCOP?: number;
   lifetimePaidGrossCOP?: number;
   lifetimePaidNetCOP?: number;
 }
@@ -370,7 +371,7 @@ const MEDUSA_URL = process.env.NEXT_PUBLIC_MEDUSA_BACKEND_URL || "http://localho
                       <td className="py-3.5 px-4 text-right text-[#C1272D] font-mono">
                         -$ {formatCOP(payout.platformFeeCOP)} COP
                         <span className="block text-[10px] text-[#4C4546]">
-                          ({payout.commissionPercentage ?? 15}%)
+                          ({payout.commissionPercentage ?? 15}%{(payout.commissionFixedCOP || 0) > 0 ? ` + $${formatCOP(payout.commissionFixedCOP!)}` : ""})
                         </span>
                       </td>
 

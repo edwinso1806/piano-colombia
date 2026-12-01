@@ -4,7 +4,14 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { getStoreCatalogMetadata, createScoreApi, uploadFileApi } from "@/lib/api-client";
+import {
+  getStoreCatalogMetadata,
+  createScoreApi,
+  uploadFileApi,
+  getCmsLegalsApi,
+  CmsLegalSettings,
+  DEFAULT_CMS_LEGAL_SETTINGS,
+} from "@/lib/api-client";
 import { generateScoreBlurredPreviews } from "@/lib/pdf-preview-generator";
 import { getUsdCopExchangeRate, convertCopToUsd, convertUsdToCop } from "@/lib/exchange-rate-service";
 
@@ -23,9 +30,13 @@ export default function NuevaPartituraPage() {
   const [priceCOP, setPriceCOP] = useState(45000);
   const [priceUSD, setPriceUSD] = useState(11.54);
   const [audioLink, setAudioLink] = useState("");
-  const [tonality, setTonality] = useState("");
+  const [instrumentation, setInstrumentation] = useState("");
   const [description, setDescription] = useState("");
   const [pagesCount, setPagesCount] = useState(4);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [showLegalModal, setShowLegalModal] = useState(false);
+  const [submittingStatus, setSubmittingStatus] = useState<string>("");
+  const [legalData, setLegalData] = useState<CmsLegalSettings>(DEFAULT_CMS_LEGAL_SETTINGS);
 
   // Load live TRM exchange rate on mount
   useEffect(() => {
@@ -89,7 +100,7 @@ export default function NuevaPartituraPage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Load CMS Dynamic Metadata from Database
+  // Load CMS Dynamic Metadata and Legal Documents from Database
   useEffect(() => {
     async function loadMetadata() {
       try {
@@ -106,13 +117,23 @@ export default function NuevaPartituraPage() {
             .map((d: any) => (typeof d === "string" ? d : d.title_es || d.title || d.name || d.code || d.id))
             .filter(Boolean);
           setDifficultiesList(normalized);
-          if (normalized.length > 0) setDifficulty(normalized[0]);
         }
       } catch (err) {
         console.warn("Usando metadatos predeterminados:", err);
       }
     }
+
+    async function loadLegals() {
+      try {
+        const legals = await getCmsLegalsApi();
+        if (legals) setLegalData(legals);
+      } catch (err) {
+        console.warn("Usando términos legales por defecto:", err);
+      }
+    }
+
     loadMetadata();
+    loadLegals();
   }, []);
 
   // Handle PDF selection and automatic watermark + blur generation
@@ -164,12 +185,23 @@ export default function NuevaPartituraPage() {
     }
   };
 
-  const commission = Math.round(priceCOP * 0.2);
-  const netEarnings = priceCOP - commission;
+  const commissionPct = legalData?.default_commission_percentage ?? 20;
+  const fixedFeeCOP = legalData?.default_commission_fixed_cop ?? 0;
+  const commission = Math.min(priceCOP, Math.round(priceCOP * (commissionPct / 100)) + fixedFeeCOP);
+  const netEarnings = Math.max(0, priceCOP - commission);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
+
+    if (!termsAccepted) {
+      setSubmitError(
+        language === "en"
+          ? "You must accept the Terms and Conditions and certify copyright authorization to submit this score."
+          : "Debes certificar los derechos de autor y aceptar los Términos y Condiciones para enviar la partitura."
+      );
+      return;
+    }
 
     if (!pdfFile && previewImages.length === 0) {
       setPdfError(
@@ -181,9 +213,11 @@ export default function NuevaPartituraPage() {
     }
 
     setIsSubmitting(true);
+    setSubmittingStatus(
+      language === "en" ? "1/3. Uploading master PDF..." : "1/3. Subiendo archivo maestro PDF..."
+    );
 
     try {
-      // 1. Subir archivo maestro PDF a Cloudflare R2 en la nube
       if (!pdfFile) {
         setPdfError(
           language === "en"
@@ -194,6 +228,7 @@ export default function NuevaPartituraPage() {
         return;
       }
 
+      // 1. Subir archivo maestro PDF a Cloudflare R2
       const fileBase64 = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result as string);
@@ -211,39 +246,45 @@ export default function NuevaPartituraPage() {
       if (!uploadRes || (!uploadRes.url && !uploadRes.key)) {
         throw new Error(
           language === "en"
-            ? "Failed to store PDF file in Cloudflare R2 cloud storage. Please try again."
-            : "No se pudo guardar el archivo PDF maestro en Cloudflare R2. Por favor verifica tu conexión e intenta de nuevo."
+            ? "Failed to store PDF file in cloud storage. Please try again."
+            : "No se pudo guardar el archivo PDF maestro en el almacenamiento. Por favor verifica tu conexión e intenta de nuevo."
         );
       }
 
       const masterPdfUrl = uploadRes.url || `/store/media?key=${encodeURIComponent(uploadRes.key)}`;
 
-      // 1.5 Subir imágenes de muestras difuminadas a Cloudflare R2
+      // 1.5 Subir imágenes de muestras difuminadas a Cloudflare R2 en paralelo
+      setSubmittingStatus(
+        language === "en" ? "2/3. Uploading protected preview samples..." : "2/3. Subiendo muestras de protección..."
+      );
       let uploadedPreviews: string[] = [];
       if (previewImages && previewImages.length > 0) {
-        for (let i = 0; i < previewImages.length; i++) {
-          const imgData = previewImages[i];
-          if (imgData.startsWith("data:image/")) {
-            const previewUploadRes = await uploadFileApi({
-              base64: imgData,
-              fileName: `preview_page_${i + 1}_${Date.now()}.png`,
-              fileType: "image/png",
-              folder: "previews",
-            });
-            if (previewUploadRes && (previewUploadRes.url || previewUploadRes.key)) {
-              uploadedPreviews.push(
-                previewUploadRes.url || `/store/media?key=${encodeURIComponent(previewUploadRes.key)}`
-              );
-            } else {
-              uploadedPreviews.push(imgData);
+        uploadedPreviews = await Promise.all(
+          previewImages.map(async (imgData, i) => {
+            if (imgData.startsWith("data:image/")) {
+              try {
+                const previewUploadRes = await uploadFileApi({
+                  base64: imgData,
+                  fileName: `preview_page_${i + 1}_${Date.now()}.png`,
+                  fileType: "image/png",
+                  folder: "previews",
+                });
+                if (previewUploadRes && (previewUploadRes.url || previewUploadRes.key)) {
+                  return previewUploadRes.url || `/store/media?key=${encodeURIComponent(previewUploadRes.key)}`;
+                }
+              } catch (pErr) {
+                console.warn(`Aviso subiendo preview ${i + 1}:`, pErr);
+              }
             }
-          } else {
-            uploadedPreviews.push(imgData);
-          }
-        }
+            return imgData;
+          })
+        );
       }
 
       // 2. Crear partitura en el catálogo a través de createScoreApi
+      setSubmittingStatus(
+        language === "en" ? "3/3. Registering score in review queue..." : "3/3. Registrando partitura en cola de revisión..."
+      );
       await createScoreApi({
         title,
         composer_id: composer?.id || "",
@@ -254,7 +295,8 @@ export default function NuevaPartituraPage() {
         price_usd: priceUSD || Math.round(priceCOP / usdRate) || 12,
         audio_preview_url: audioLink || null,
         description: description || null,
-        tonality: tonality || "Do mayor",
+        instrumentation: instrumentation.trim(),
+        terms_accepted: true,
         pages_count: pagesCount,
         preview_images: uploadedPreviews,
         original_pdf_url: masterPdfUrl,
@@ -266,12 +308,13 @@ export default function NuevaPartituraPage() {
       console.error("Error al registrar partitura:", err);
       setSubmitError(
         err.message ||
-          (language === "en"
-            ? "Error submitting score. Please verify your connection."
-            : "Error al enviar la partitura. Por favor verifica tu conexión.")
+        (language === "en"
+          ? "Error submitting score. Please verify your connection."
+          : "Error al enviar la partitura. Por favor verifica tu conexión.")
       );
     } finally {
       setIsSubmitting(false);
+      setSubmittingStatus("");
     }
   };
 
@@ -375,11 +418,10 @@ export default function NuevaPartituraPage() {
               onDragOver={(e) => e.preventDefault()}
               onDrop={handleDrop}
               onClick={() => fileInputRef.current?.click()}
-              className={`border-2 border-dashed rounded-2xl transition-all p-7 sm:p-9 text-center cursor-pointer group ${
-                pdfFile
-                  ? "border-emerald-400 bg-emerald-50/30"
-                  : "border-slate-300 hover:border-[#FBB03B] bg-[#F0F3FF]/40 hover:bg-[#FBB03B]/5"
-              }`}
+              className={`border-2 border-dashed rounded-2xl transition-all p-7 sm:p-9 text-center cursor-pointer group ${pdfFile
+                ? "border-emerald-400 bg-emerald-50/30"
+                : "border-slate-300 hover:border-[#FBB03B] bg-[#F0F3FF]/40 hover:bg-[#FBB03B]/5"
+                }`}
             >
               <div className="mx-auto w-14 h-14 rounded-full bg-white shadow-2xs border border-black/5 flex items-center justify-center text-[#111C2D] group-hover:scale-110 group-hover:text-[#0071BC] transition-all mb-3">
                 <span className="material-symbols-outlined text-3xl text-[#C1272D]">picture_as_pdf</span>
@@ -440,7 +482,7 @@ export default function NuevaPartituraPage() {
                     </h3>
                   </div>
                   <span className="text-[10px] text-[#0071BC] bg-blue-50 px-2.5 py-1 rounded-full border border-blue-200 font-bold">
-                    🛡️ {language === "en" ? "Urtext Watermark Applied" : "Marca Urtext & Difuminado Activo"}
+                    🛡️ {language === "en" ? "Active Blur Protection" : "Difuminado activo"}
                   </span>
                 </div>
 
@@ -525,17 +567,16 @@ export default function NuevaPartituraPage() {
 
               {/* Nivel de Dificultad Dinámico de la Base de Datos */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold font-montserrat text-[#111C2D] flex items-center justify-between">
-                  <span>{t("new_score.difficulty", "Nivel de Dificultad")} <span className="text-[#C1272D]">*</span></span>
-                  <span className="text-[10px] text-[#0071BC] font-semibold">{language === "en" ? "CMS Sync" : "BD Configurada"}</span>
+                <label className="block text-xs font-bold font-montserrat text-[#111C2D]">
+                  {t("new_score.difficulty", "Nivel de Dificultad")}{" "}
+                  <span className="text-gray-400 font-normal">({language === "en" ? "Optional" : "Opcional"})</span>
                 </label>
                 <select
-                  required
                   value={difficulty}
                   onChange={(e) => setDifficulty(e.target.value)}
                   className="w-full text-xs font-medium rounded-xl border border-black/5 bg-[#F0F3FF]/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC] transition-colors py-3 px-3.5 text-[#111C2D] cursor-pointer"
                 >
-                  <option value="">{t("new_score.difficulty_select", "Selecciona el nivel...")}</option>
+                  <option value="">{t("new_score.difficulty_select", "Selecciona el nivel (Opcional)...")}</option>
                   {difficultiesList.map((diff: any, idx) => {
                     const val = typeof diff === "string" ? diff : (diff.title_es || diff.title || diff.name || diff.code || diff.id || `diff_${idx}`);
                     const label = typeof diff === "string" ? diff : (language === "en" && diff.title_en ? diff.title_en : (diff.title_es || diff.title || diff.name || val));
@@ -548,16 +589,17 @@ export default function NuevaPartituraPage() {
                 </select>
               </div>
 
-              {/* Tonalidad Principal */}
+              {/* Instrumentación */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold font-montserrat text-[#111C2D]">
-                  {t("new_score.tonality", "Tonalidad Principal")}
+                  {t("new_score.instrumentation", "Instrumentación")} <span className="text-[#C1272D]">*</span>
                 </label>
                 <input
                   type="text"
-                  value={tonality}
-                  onChange={(e) => setTonality(e.target.value)}
-                  placeholder={t("new_score.tonality_placeholder", "Ej: Re menor, Sol mayor")}
+                  required
+                  value={instrumentation}
+                  onChange={(e) => setInstrumentation(e.target.value)}
+                  placeholder={t("new_score.instrumentation_placeholder", "ejm: piano, violín y cello")}
                   className="w-full text-xs font-medium rounded-xl border border-black/5 bg-[#F0F3FF]/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC] transition-colors py-3 px-3.5 text-[#111C2D]"
                 />
               </div>
@@ -638,11 +680,10 @@ export default function NuevaPartituraPage() {
               {/* Inputs de Precio Bilingües con Conversión en Vivo */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Input COP (Moneda Base Colombia) */}
-                <div className={`p-4 rounded-xl border transition-all ${
-                  language === "es"
-                    ? "border-[#0071BC] bg-blue-50/20 shadow-xs"
-                    : "border-black/5 bg-[#F0F3FF]/40"
-                }`}>
+                <div className={`p-4 rounded-xl border transition-all ${language === "es"
+                  ? "border-[#0071BC] bg-blue-50/20 shadow-xs"
+                  : "border-black/5 bg-[#F0F3FF]/40"
+                  }`}>
                   <label className="block text-xs font-bold font-montserrat text-[#111C2D] mb-1 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
                       <span>{language === "en" ? "Price in COP ($ COP)" : "Precio de Venta (COP)"}</span>
@@ -679,11 +720,10 @@ export default function NuevaPartituraPage() {
                 </div>
 
                 {/* Input USD (Internacional) */}
-                <div className={`p-4 rounded-xl border transition-all ${
-                  language === "en"
-                    ? "border-[#0071BC] bg-blue-50/20 shadow-xs"
-                    : "border-black/5 bg-[#F0F3FF]/40"
-                }`}>
+                <div className={`p-4 rounded-xl border transition-all ${language === "en"
+                  ? "border-[#0071BC] bg-blue-50/20 shadow-xs"
+                  : "border-black/5 bg-[#F0F3FF]/40"
+                  }`}>
                   <label className="block text-xs font-bold font-montserrat text-[#111C2D] mb-1 flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
                       <span>{language === "en" ? "Price in USD ($ USD)" : "Precio en Dólares ($ USD)"}</span>
@@ -720,19 +760,21 @@ export default function NuevaPartituraPage() {
                 </div>
               </div>
 
-              {/* Tarjetas de Desglose de Regalías (20% Plataforma / 80% Regalía) */}
+              {/* Tarjetas de Desglose de Regalías */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Comisión Plataforma */}
                 <div className="p-4 rounded-xl border border-black/5 bg-[#F0F3FF]/60 text-left space-y-1">
                   <span className="text-[11px] font-bold text-[#4C4546] block uppercase tracking-wider font-montserrat">
-                    {language === "en" ? "Platform Fee (20%)" : "Comisión Plataforma (20%)"}
+                    {language === "en"
+                      ? `Platform Fee (${commissionPct}%${fixedFeeCOP > 0 ? ` + $${fixedFeeCOP.toLocaleString("es-CO")} COP` : ""})`
+                      : `Comisión Plataforma (${commissionPct}%${fixedFeeCOP > 0 ? ` + $${fixedFeeCOP.toLocaleString("es-CO")} COP` : ""})`}
                   </span>
                   <div className="flex items-baseline gap-2">
                     <span className="text-xl font-bold font-mono text-[#111C2D]">
                       ${commission.toLocaleString("es-CO")} <span className="text-xs font-medium text-[#4C4546]">COP</span>
                     </span>
                     <span className="text-xs font-medium font-mono text-[#4C4546]">
-                      (≈ ${ (commission / usdRate).toFixed(2) } USD)
+                      (≈ ${(commission / usdRate).toFixed(2)} USD)
                     </span>
                   </div>
                   <span className="text-[10px] text-[#4C4546] leading-tight block">
@@ -743,7 +785,11 @@ export default function NuevaPartituraPage() {
                 {/* Ganancia Neta Destacada */}
                 <div className="p-4 rounded-xl border-2 border-[#FBB03B] bg-[#FBB03B]/10 text-left relative overflow-hidden space-y-1">
                   <span className="text-[11px] font-bold text-[#111C2D] block uppercase tracking-wider font-montserrat flex items-center justify-between">
-                    <span>{language === "en" ? "Your Net Royalty (80%)" : "Tu Regalía Neta (80%)"}</span>
+                    <span>
+                      {language === "en"
+                        ? `Your Net Royalty (${Math.max(0, 100 - commissionPct)}%${fixedFeeCOP > 0 ? ` - $${fixedFeeCOP.toLocaleString("es-CO")}` : ""})`
+                        : `Tu Regalía Neta (${Math.max(0, 100 - commissionPct)}%${fixedFeeCOP > 0 ? ` - $${fixedFeeCOP.toLocaleString("es-CO")}` : ""})`}
+                    </span>
                     <span className="text-[10px] bg-[#FBB03B] text-[#111C2D] px-2 py-0.5 rounded font-extrabold">
                       {language === "en" ? "Paid to your account" : "Para tu cuenta bancaria"}
                     </span>
@@ -753,7 +799,7 @@ export default function NuevaPartituraPage() {
                       ${netEarnings.toLocaleString("es-CO")} <span className="text-xs font-bold text-[#111C2D]">COP</span>
                     </span>
                     <span className="text-xs font-bold font-mono text-[#0071BC]">
-                      (≈ ${ (netEarnings / usdRate).toFixed(2) } USD)
+                      (≈ ${(netEarnings / usdRate).toFixed(2)} USD)
                     </span>
                   </div>
                   <span className="text-[10px] text-[#4C4546] leading-tight block">
@@ -764,17 +810,58 @@ export default function NuevaPartituraPage() {
             </div>
           </section>
 
+          {/* PASO 4: Certificación de Derechos de Autor y Términos */}
+          <section className="bg-white rounded-2xl border border-black/5 shadow-[0_10px_30px_rgba(0,0,0,0.04)] p-6 sm:p-7">
+            <div className="mb-4">
+              <h2 className="text-base sm:text-lg font-bold font-montserrat text-[#111C2D] flex items-center gap-2">
+                <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#0071BC] text-white text-xs font-bold">4</span>
+                <span>{language === "en" ? "Copyright & Publication Authorization" : "Declaración de Derechos de Autor y Licencia"}</span>
+              </h2>
+            </div>
+
+            <div className="p-4 rounded-xl border border-blue-100 bg-blue-50/40 space-y-3">
+              <div className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  id="terms_and_rights"
+                  required
+                  checked={termsAccepted}
+                  onChange={(e) => setTermsAccepted(e.target.checked)}
+                  className="mt-1 h-5 w-5 rounded border-gray-300 text-[#0071BC] focus:ring-[#0071BC] cursor-pointer"
+                />
+                <label htmlFor="terms_and_rights" className="text-xs text-[#111C2D] cursor-pointer leading-relaxed">
+                  <span className="font-bold">
+                    {language === "en"
+                      ? "I certify that I hold the copyright/permissions and accept the Terms & Conditions:"
+                      : "Certifico que tengo los derechos y/o permisos para publicar esta partitura y acepto los Términos y Condiciones:"}
+                  </span>{" "}
+                  {language === "en"
+                    ? "Under penalty of perjury, I declare that I am the author, co-author, copyright holder, or possess express legal authorizations to publish, distribute, and commercialize this musical work on Piano Colombia. I have read and agree to the platform's "
+                    : "Declaro bajo la gravedad de juramento que soy el autor, coautor, titular de los derechos patrimoniales o poseo las autorizaciones y/o licencias legales expresas para publicar, distribuir y comercializar esta partitura en Piano Colombia (conforme a la Ley 23 de 1982 y normatividad DNDA). He leído y acepto los "}
+                  <button
+                    type="button"
+                    onClick={() => setShowLegalModal(true)}
+                    className="text-[#0071BC] font-bold underline hover:text-[#005a96] inline transition-colors"
+                  >
+                    {language === "en" ? "Terms & Conditions" : "Términos y Condiciones"}
+                  </button>
+                  .
+                </label>
+              </div>
+            </div>
+          </section>
+
           {/* Botón de Envío */}
           <div className="pt-2 space-y-3">
             <button
               type="submit"
-              disabled={isSubmitting || isProcessingPdf}
-              className="w-full py-4 px-6 rounded-xl font-extrabold text-sm sm:text-base text-[#111C2D] bg-[#FBB03B] hover:bg-[#e09b2d] shadow-md hover:shadow-lg active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer font-montserrat uppercase tracking-wider disabled:opacity-50"
+              disabled={!termsAccepted || isSubmitting || isProcessingPdf}
+              className="w-full py-4 px-6 rounded-xl font-extrabold text-sm sm:text-base text-[#111C2D] bg-[#FBB03B] hover:bg-[#e09b2d] shadow-md hover:shadow-lg active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer font-montserrat uppercase tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSubmitting ? (
                 <>
                   <span className="w-5 h-5 border-2 border-[#111C2D] border-t-transparent rounded-full animate-spin"></span>
-                  <span>{t("new_score.submitting", "Subiendo y Procesando Obra...")}</span>
+                  <span>{submittingStatus || t("new_score.submitting", "Subiendo y Procesando Obra...")}</span>
                 </>
               ) : (
                 <>
@@ -794,6 +881,60 @@ export default function NuevaPartituraPage() {
             </p>
           </div>
         </form>
+      )}
+
+      {/* Modal de Lectura de Términos Legales */}
+      {showLegalModal && (
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl border border-black/10 overflow-hidden">
+            {/* Modal Header */}
+            <div className="p-6 border-b border-black/5 flex items-center justify-between bg-[#F0F3FF]/70">
+              <div className="space-y-0.5">
+                <span className="text-[10px] font-bold font-montserrat text-[#0071BC] uppercase tracking-wider">
+                  {language === "en" ? "Legal Agreement • Piano Colombia" : "Acuerdo Editorial • Piano Colombia"}
+                </span>
+                <h3 className="text-base sm:text-lg font-black font-montserrat text-[#111C2D]">
+                  {language === "en" ? legalData?.composer_terms?.title_en || "Terms and Conditions" : legalData?.composer_terms?.title_es || "Términos y Condiciones"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLegalModal(false)}
+                className="w-9 h-9 rounded-full bg-white hover:bg-black/5 text-[#111C2D] flex items-center justify-center transition border border-black/10 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-lg">close</span>
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 overflow-y-auto space-y-4 text-xs sm:text-sm text-[#4C4546] leading-relaxed whitespace-pre-line font-normal">
+              {language === "en"
+                ? legalData?.composer_terms?.content_en || "By publishing your score, you grant Piano Colombia a non-exclusive distribution license while retaining your moral and patrimonial copyright..."
+                : legalData?.composer_terms?.content_es || "Al publicar tu partitura, otorgas a Piano Colombia una licencia no exclusiva para su distribución digital en la tienda, conservando tus derechos morales y patrimoniales conforme a la Ley 23 de 1982..."}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 border-t border-black/5 flex justify-end bg-slate-50">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLegalModal(false);
+                  setTermsAccepted(true);
+                }}
+                className="px-6 py-2.5 bg-[#0071BC] hover:bg-[#005c99] text-white font-bold text-xs uppercase tracking-wider rounded-xl transition font-montserrat cursor-pointer mr-2"
+              >
+                {language === "en" ? "Acknowledge & Accept Terms" : "Entendido y Aceptar Términos"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLegalModal(false)}
+                className="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 text-[#111C2D] font-bold text-xs uppercase tracking-wider rounded-xl transition font-montserrat cursor-pointer"
+              >
+                {language === "en" ? "Close" : "Cerrar"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

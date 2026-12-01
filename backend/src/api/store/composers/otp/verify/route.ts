@@ -3,7 +3,7 @@ import { COMPOSER_MODULE } from "../../../../../modules/composer"
 import { verifyComposerRegistrationOtp } from "../../../../../lib/otp-service"
 import { hashPassword } from "../../../../../lib/auth-security"
 import { getAdminAndModeratorEmailsFromDB } from "../../../../../lib/admin-recipient-service"
-import { sendEmail, generateWelcomeEmailHTML, generateNewComposerAdminNotificationHTML, extractLanguage } from "../../../../../lib/resend-mailer"
+import { sendEmail, generateWelcomeEmailHTML, generateNewComposerAdminNotificationHTML, extractLanguage, EMAIL_SUBJECTS } from "../../../../../lib/resend-mailer"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   try {
@@ -118,6 +118,40 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       })
     } catch (emailErr) {
       console.warn("⚠️ Advertencia enviando correo de bienvenida al compositor:", emailErr)
+    }
+
+    // 6. Notificar a Administradores y Moderadores sobre la nueva postulación de compositor
+    try {
+      const adminRecipients = await getAdminAndModeratorEmailsFromDB(req)
+      const composerFullName = `${data.first_name} ${data.last_name || ""}`.trim()
+      const artisticName = data.artistic_name || composerFullName
+
+      console.log(`📧 [NEW COMPOSER] Notificando a ${adminRecipients.length} administradores sobre registro de ${composerFullName}`)
+
+      for (const admin of adminRecipients) {
+        const adminEmailHtml = generateNewComposerAdminNotificationHTML({
+          adminName: admin.name,
+          composerName: composerFullName,
+          artisticName,
+          email: normalizedEmail,
+          phone: data.phone,
+          region: data.region,
+          documentType: data.bank_account?.document_type,
+          documentNumber: data.bank_account?.document_number,
+          bankName: data.bank_account?.bank_name,
+          accountType: data.bank_account?.account_type,
+          accountNumber: data.bank_account?.account_number,
+          lang,
+        })
+
+        await sendEmail({
+          to: admin.email,
+          subject: EMAIL_SUBJECTS.adminNewComposer[lang](artisticName),
+          html: adminEmailHtml,
+        }).catch((err) => console.warn(`Error enviando notificación de nuevo compositor a ${admin.email}:`, err.message))
+      }
+    } catch (adminEmailErr: any) {
+      console.warn("⚠️ Advertencia notificando a administradores sobre nuevo compositor:", adminEmailErr.message)
     }
 
     return res.status(201).json({

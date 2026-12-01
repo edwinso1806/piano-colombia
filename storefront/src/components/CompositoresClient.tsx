@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 
@@ -134,6 +134,47 @@ export default function CompositoresClient({ initialComposers }: CompositoresCli
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedRegion, setSelectedRegion] = useState("");
+  const [translatedBios, setTranslatedBios] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let active = true;
+    if (!isEn) return;
+
+    const missing = initialComposers.filter(
+      (c) => !c.shortBioEn?.trim() && c.shortBio?.trim() && !translatedBios[c.id]
+    );
+    if (missing.length === 0) return;
+
+    Promise.all(
+      missing.map(async (c) => {
+        try {
+          const res = await fetch(
+            `https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=en&dt=t&q=${encodeURIComponent(c.shortBio.trim())}`
+          );
+          if (res.ok) {
+            const json = await res.json();
+            if (Array.isArray(json) && Array.isArray(json[0])) {
+              return [c.id, json[0].map((s: any) => s[0]).join("")] as const;
+            }
+          }
+        } catch (_) {}
+        return [c.id, null] as const;
+      })
+    ).then((entries) => {
+      if (!active) return;
+      const next: Record<string, string> = {};
+      for (const [id, tr] of entries) {
+        if (tr) next[id] = tr;
+      }
+      if (Object.keys(next).length > 0) {
+        setTranslatedBios((prev) => ({ ...prev, ...next }));
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [isEn, initialComposers]);
 
   // Enriquecer compositores con su región natural y lugar de nacimiento limpio
   const composersWithRegion = useMemo<ComposerWithRegion[]>(() => {
@@ -312,7 +353,9 @@ export default function CompositoresClient({ initialComposers }: CompositoresCli
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {filteredComposers.map((comp) => {
-            const bioText = isEn && comp.shortBioEn ? comp.shortBioEn : comp.shortBio;
+            const bioText = isEn
+              ? (comp.shortBioEn?.trim() || translatedBios[comp.id] || comp.shortBio)
+              : comp.shortBio;
             return (
               <div
                 key={comp.id}

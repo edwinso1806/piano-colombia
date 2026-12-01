@@ -322,7 +322,7 @@ export default function AdminEmailsPage() {
             </div>
             <h2 className="text-xl font-black font-montserrat text-[#111C2D] tracking-tight">PIANO COLOMBIA</h2>
             <p className="text-[10px] font-extrabold text-[#4C4546] uppercase tracking-widest mt-0.5 font-montserrat">
-              {isEn ? "Marketplace & Digital Urtext Archive" : "Marketplace & Archivo Digital Urtext"}
+              {isEn ? "Marketplace & Digital Sheet Music Archive" : "Marketplace & Archivo Digital de Partituras"}
             </p>
           </div>
 
@@ -334,8 +334,8 @@ export default function AdminEmailsPage() {
               </h3>
               <p className="text-[#4C4546]">
                 {isEn
-                  ? "Your payment via Wompi has been successfully approved. Your official sheet music in Urtext PDF format is now ready for download with your personalized legal license watermark."
-                  : "Tu pago a través de Wompi ha sido aprobado exitosamente. Ya puedes descargar tu partitura oficial en formato PDF Urtext con tu licencia legal nominativa estampada."}
+                  ? "Your payment via Wompi has been successfully approved. Your official sheet music in high-resolution PDF format is now ready for download with your personalized legal license watermark."
+                  : "Tu pago a través de Wompi ha sido aprobado exitosamente. Ya puedes descargar tu partitura oficial en formato PDF digital con tu licencia legal nominativa estampada."}
               </p>
               <div className="p-4 bg-white rounded-xl border border-black/5 space-y-1 font-mono text-[11px] shadow-2xs">
                 <p className="text-[#0071BC] font-bold">
@@ -369,7 +369,7 @@ export default function AdminEmailsPage() {
               </h3>
               <p className="text-[#4C4546]">
                 {isEn
-                  ? "A pianist just purchased a digital Urtext license for your work \"Bambuco in D Major\" via Wompi."
+                  ? "A pianist just purchased a digital license for your work \"Bambuco in D Major\" via Wompi."
                   : 'Un pianista acaba de adquirir una licencia digital de tu obra "Bambuco en Re Mayor" vía Wompi.'}
               </p>
               <div className="p-4 bg-white rounded-xl border border-black/5 space-y-1 font-mono text-[11px] shadow-2xs">
@@ -576,7 +576,7 @@ export default function AdminEmailsPage() {
           <div className="text-center border-t border-black/5 pt-4 text-[10px] text-[#4C4546] font-montserrat">
             <p>
               {isEn
-                ? "© 2026 Piano Colombia — Colombian Piano Heritage & Urtext Repertoire."
+                ? "© 2026 Piano Colombia — Colombian Piano Heritage & Digital Repertoire."
                 : "© 2026 Piano Colombia — Obra, Patrimonio y Música Pianística Colombiana."}
             </p>
           </div>

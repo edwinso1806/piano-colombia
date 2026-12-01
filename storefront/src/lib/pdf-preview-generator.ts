@@ -87,13 +87,13 @@ function applyProtectionWatermarkAndBlur(ctx: CanvasRenderingContext2D, width: n
   ctx.fillStyle = gradient
   ctx.fillRect(0, blurStartY, width, blurHeight)
 
-  // 2. Patrón de marcas de agua diagonales "PIANO COLOMBIA — MUESTRA PROTEGIDA"
+  // 2. Patrón de marcas de agua diagonales bilingües "PIANO COLOMBIA"
   ctx.save()
   ctx.translate(width / 2, height / 2)
   ctx.rotate((-35 * Math.PI) / 180) // 35 grados de inclinación
 
   const textPrimary = "PIANO COLOMBIA"
-  const textSecondary = "MUESTRA PROTEGIDA · PROHIBIDA SU COPIA O REPRODUCCIÓN"
+  const textSecondary = "PROTECTED SAMPLE · MUESTRA PROTEGIDA"
 
   // Repetir a lo largo de varias filas inclinadas
   const stepY = 160
@@ -109,57 +109,13 @@ function applyProtectionWatermarkAndBlur(ctx: CanvasRenderingContext2D, width: n
     ctx.textBaseline = "middle"
     ctx.fillText(textPrimary, 0, yPos)
 
-    // Subtítulo
+    // Subtítulo bilingüe sutil
     ctx.font = "bold 13px 'Inter', sans-serif"
     ctx.fillStyle = "rgba(17, 28, 45, 0.14)"
     ctx.fillText(textSecondary, 0, yPos + 26)
   }
   ctx.restore()
-
-  // 3. Sello central en la parte difuminada con llamado a la acción
-  const badgeWidth = Math.min(width * 0.75, 460)
-  const badgeHeight = 72
-  const badgeX = (width - badgeWidth) / 2
-  const badgeY = blurStartY + (blurHeight - badgeHeight) / 2
-
-  ctx.save()
-  // Caja con esquinas redondeadas
-  ctx.fillStyle = "rgba(17, 28, 45, 0.88)"
-  ctx.shadowColor = "rgba(0, 0, 0, 0.25)"
-  ctx.shadowBlur = 16
-  ctx.shadowOffsetY = 6
-
-  // Dibujar rectángulo redondeado
-  ctx.beginPath()
-  const r = 16
-  ctx.moveTo(badgeX + r, badgeY)
-  ctx.lineTo(badgeX + badgeWidth - r, badgeY)
-  ctx.quadraticCurveTo(badgeX + badgeWidth, badgeY, badgeX + badgeWidth, badgeY + r)
-  ctx.lineTo(badgeX + badgeWidth, badgeY + badgeHeight - r)
-  ctx.quadraticCurveTo(badgeX + badgeWidth, badgeY + badgeHeight, badgeX + badgeWidth - r, badgeY + badgeHeight)
-  ctx.lineTo(badgeX + r, badgeY + badgeHeight)
-  ctx.quadraticCurveTo(badgeX, badgeY + badgeHeight, badgeX, badgeY + badgeHeight - r)
-  ctx.lineTo(badgeX, badgeY + r)
-  ctx.quadraticCurveTo(badgeX, badgeY, badgeX + r, badgeY)
-  ctx.closePath()
-  ctx.fill()
-
-  // Borde dorado
-  ctx.lineWidth = 2
-  ctx.strokeStyle = "#FBB03B"
-  ctx.stroke()
-
-  // Textos del sello
-  ctx.shadowColor = "transparent"
-  ctx.textAlign = "center"
-  ctx.fillStyle = "#FBB03B"
-  ctx.font = "900 13px 'Inter', sans-serif"
-  ctx.fillText(`PIANO COLOMBIA · MUESTRA EDITORIAL PROTEGIDA (PÁG. ${pageNum})`, width / 2, badgeY + 28)
-
-  ctx.fillStyle = "#FFFFFF"
-  ctx.font = "bold 11px 'Inter', sans-serif"
-  ctx.fillText("Adquiere la partitura original para acceder al contenido completo y de alta resolución", width / 2, badgeY + 48)
-  ctx.restore()
+  void pageNum
 }
 
 /**
@@ -189,7 +145,7 @@ function generateFallbackPreview(pageNum: number, scoreTitle: string): string {
 
   ctx.font = "italic 16px 'Inter', serif"
   ctx.fillStyle = "#64748B"
-  ctx.fillText("Edición Urtext · Piano Colombia", canvas.width / 2, 150)
+  ctx.fillText("Edición Oficial · Piano Colombia", canvas.width / 2, 150)
 
   // Pentagramas simulados
   ctx.strokeStyle = "#111C2D"

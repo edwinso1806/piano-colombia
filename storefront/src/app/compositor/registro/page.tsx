@@ -713,8 +713,8 @@ export default function CompositorRegistroPage() {
                 </h1>
                 <p className="text-xs sm:text-sm text-[#4C4546] max-w-lg mx-auto leading-relaxed font-normal">
                   {isEn
-                    ? "Publish and sell your digital scores in Urtext format with legal anti-fraud protection, Sayco/DNDA traceability, and 80% net royalty settlement."
-                    : "Publica y vende tus partituras digitales en formato Urtext con protección legal antifraude, trazabilidad Sayco/DNDA y liquidación del 80% neto de regalías."}
+                    ? "Publish and sell your digital scores in PDF format with legal anti-fraud protection, Sayco/DNDA traceability, and 80% net royalty settlement."
+                    : "Publica y vende tus partituras digitales en formato PDF con protección legal antifraude, trazabilidad Sayco/DNDA y liquidación del 80% neto de regalías."}
                 </p>
               </div>
 
@@ -754,13 +754,13 @@ export default function CompositorRegistroPage() {
 
                     <div>
                       <label className="block text-xs font-bold text-[#111C2D] mb-1.5 font-montserrat">
-                        {isEn ? "Stage Name / Alias" : "Nombre Artístico / Pseudónimo"}
+                        {isEn ? "Stage Name / Pseudonym (as it will appear in the store)" : "Nombre Artístico / Pseudónimo (como aparecerá en la tienda)"}
                       </label>
                       <input
                         type="text"
                         value={stageName}
                         onChange={(e) => setStageName(e.target.value)}
-                        placeholder={isEn ? "As it will appear on score covers" : "Como figurará en las portadas"}
+                        placeholder={isEn ? "As it will appear in the store and score covers" : "Como aparecerá en la tienda y portadas de partituras"}
                         className="w-full bg-[#F0F3FF] border border-black/5 rounded-xl px-4 py-3 text-xs text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
                       />
                     </div>

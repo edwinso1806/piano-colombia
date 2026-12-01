@@ -2,7 +2,14 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { DOWNLOAD_MODULE } from "../../../../modules/download"
 import { SCORE_MODULE } from "../../../../modules/score"
 import { COMPOSER_MODULE } from "../../../../modules/composer"
-import { sendEmail, generateBuyerPurchaseHTML, extractLanguage, EMAIL_SUBJECTS } from "../../../../lib/resend-mailer"
+import {
+  sendEmail,
+  generateBuyerPurchaseHTML,
+  generateComposerScoreSoldNotificationHTML,
+  extractLanguage,
+  EMAIL_SUBJECTS,
+  STOREFRONT_URL,
+} from "../../../../lib/resend-mailer"
 import { Client } from "pg"
 import crypto from "crypto"
 
@@ -173,6 +180,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       let primaryDownloadToken = ""
       let primaryScoreTitle = "Partitura Piano Colombia"
       let primaryComposerName = "Maestro Colombiano"
+      const soldComposersMap = new Map<string, { email: string; composerName: string; artisticName: string; scoreTitle: string; priceCop: number; lang: "es" | "en" }>()
 
       for (const item of rawItems) {
         const itemSlug = item.score_slug || scoreSlug
@@ -187,7 +195,19 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
         if (score?.composer_id) {
           const composers = await composerModuleService.listComposers({ id: score.composer_id }, { take: 1 })
           if (composers && composers.length > 0) {
-            composerName = composers[0].artistic_name || `${composers[0].first_name} ${composers[0].last_name}`
+            const comp = composers[0]
+            composerName = comp.artistic_name || `${comp.first_name} ${comp.last_name}`
+            if (comp.email) {
+              const compKey = `${comp.id}_${score.id || itemSlug}`
+              soldComposersMap.set(compKey, {
+                email: comp.email,
+                composerName: `${comp.first_name || ""} ${comp.last_name || ""}`.trim() || composerName,
+                artisticName: comp.artistic_name || composerName,
+                scoreTitle: score.title || item.title || "Partitura Piano Colombia",
+                priceCop: Number(score.price_cop) || Math.round(amountInCents / 100),
+                lang: (comp as any).preferred_language === "en" ? "en" : "es",
+              })
+            }
           }
         }
 
@@ -225,8 +245,8 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
         }
       }
 
-      // Enviar correo de confirmación de compra y descarga nominativa
-      const downloadUrl = `http://localhost:3000/mi-cuenta/descargas?token=${primaryDownloadToken}`
+      // Enviar correo de confirmación de compra y descarga nominativa al comprador
+      const downloadUrl = `${STOREFRONT_URL}/mi-cuenta/descargas?token=${primaryDownloadToken}`
       const purchaseHTML = generateBuyerPurchaseHTML({
         buyerName: customerName,
         scoreTitle: primaryScoreTitle,
@@ -239,9 +259,30 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
 
       sendEmail({
         to: customerEmail,
-        subject: EMAIL_SUBJECTS.buyerPurchase[buyerLang](primaryScoreTitle || (buyerLang === "en" ? "Urtext Sheet Music" : "Partitura Urtext")),
+        subject: EMAIL_SUBJECTS.buyerPurchase[buyerLang](primaryScoreTitle || (buyerLang === "en" ? "Digital Sheet Music" : "Partitura Digital")),
         html: purchaseHTML,
-      }).catch((err) => console.error("Error enviando email pos-compra:", err))
+      }).catch((err) => console.error("Error enviando email pos-compra al comprador:", err))
+
+      // Notificar a los compositores cuyas obras fueron adquiridas
+      for (const compSale of soldComposersMap.values()) {
+        try {
+          const composerSaleHTML = generateComposerScoreSoldNotificationHTML({
+            composerName: compSale.composerName,
+            artisticName: compSale.artisticName,
+            scoreTitle: compSale.scoreTitle,
+            priceCop: compSale.priceCop,
+            lang: compSale.lang,
+          })
+
+          sendEmail({
+            to: compSale.email,
+            subject: EMAIL_SUBJECTS.composerScoreSold[compSale.lang](compSale.scoreTitle),
+            html: composerSaleHTML,
+          }).catch((err) => console.warn(`Error notificando venta a compositor ${compSale.email}:`, err.message))
+        } catch (compErr: any) {
+          console.warn("Error generando email para compositor de partitura vendida:", compErr.message)
+        }
+      }
 
       return res.status(200).json({
         success: true,

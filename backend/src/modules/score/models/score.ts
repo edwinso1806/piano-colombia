@@ -11,6 +11,7 @@ export const ScoreStatus = {
   IN_REVIEW: "IN_REVIEW",
   APPROVED: "APPROVED",
   REJECTED: "REJECTED",
+  ARCHIVED: "ARCHIVED",
 } as const
 
 export const GenreType = {
@@ -37,10 +38,15 @@ export const Score = model.define("score", {
   duration_approx: model.text().nullable(), // ej: "3:45"
   year_composition: model.number().nullable(),
   tonality: model.text().nullable(), // ej: "Re Mayor"
+  instrumentation: model.text().nullable(), // ej: "Piano, violín y cello"
+  terms_accepted: model.boolean().default(false),
   price_cop: model.number().default(0), // en pesos COP
   price_usd: model.number().default(0), // en centavos USD
   status: model.enum(Object.values(ScoreStatus)).default(ScoreStatus.IN_REVIEW),
   rejection_notes: model.text().nullable(),
+  unpublish_reason: model.text().nullable(),
+  unpublished_at: model.dateTime().nullable(),
+  unpublished_by: model.text().nullable(),
   original_pdf_url: model.text().nullable(), // Archivo maestro privado
   preview_pdf_url: model.text().nullable(), // Archivo con opacidad y marca de agua
   preview_images: model.json().nullable(), // Array de URLs de muestras difuminadas con marca de agua

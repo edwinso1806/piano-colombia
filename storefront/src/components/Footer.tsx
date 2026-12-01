@@ -82,9 +82,8 @@ export default function Footer() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto pt-6 border-t border-black/5 flex flex-col md:flex-row justify-between items-center text-xs text-[#4C4546] font-medium">
+      <div className="max-w-7xl mx-auto pt-6 border-t border-black/5 flex flex-col md:flex-row justify-center items-center text-xs text-[#4C4546] font-medium">
         <p>{t("footer.rights", "© 2026 Piano Colombia. Todos los derechos reservados.")}</p>
-        <p className="mt-2 md:mt-0">{t("footer.tech", "Desarrollado con Next.js 16 & Medusa.js 2.x")}</p>
       </div>
     </footer>
   );

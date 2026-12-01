@@ -8,6 +8,7 @@ export default function AdminDashboardPage() {
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [commissionInput, setCommissionInput] = useState<number>(20);
+  const [commissionFixedInput, setCommissionFixedInput] = useState<number>(0);
   const [isUpdatingCommission, setIsUpdatingCommission] = useState(false);
   const [maxDownloadsInput, setMaxDownloadsInput] = useState<number>(5);
   const [isUpdatingDownloads, setIsUpdatingDownloads] = useState(false);
@@ -22,7 +23,8 @@ export default function AdminDashboardPage() {
     ]);
     if (data && data.success) {
       setStats(data);
-      setCommissionInput(data.defaultCommission || 20);
+      setCommissionInput(data.defaultCommission ?? 20);
+      setCommissionFixedInput(data.defaultCommissionFixed ?? 0);
     }
     if (downloadSettings && downloadSettings.maxDownloads) {
       setMaxDownloadsInput(downloadSettings.maxDownloads);
@@ -39,10 +41,10 @@ export default function AdminDashboardPage() {
     setIsUpdatingCommission(true);
     setNotification(null);
     try {
-      const res = await updateGeneralCommission(commissionInput);
+      const res = await updateGeneralCommission(commissionInput, commissionFixedInput);
       setNotification({
         type: "success",
-        message: res.message || `Comisión general actualizada exitosamente al ${commissionInput}%.`,
+        message: res.message || `Comisión general actualizada exitosamente al ${commissionInput}%${commissionFixedInput > 0 ? ` + $${commissionFixedInput.toLocaleString("es-CO")} COP` : ""}.`,
       });
       fetchStats();
     } catch (err: any) {
@@ -101,7 +103,7 @@ export default function AdminDashboardPage() {
             Tablero General de Administración
           </h1>
           <p className="text-xs md:text-sm text-[#4C4546] font-medium max-w-2xl leading-relaxed">
-            Consola de supervisión integral de ventas del catálogo, liquidación de comisiones de plataforma ({defaultCommission}%) y moderación de contenidos en tiempo real desde PostgreSQL.
+            Consola de supervisión integral de ventas del catálogo, liquidación de comisiones de plataforma ({defaultCommission}%{(stats?.defaultCommissionFixed || 0) > 0 ? ` + $${(stats.defaultCommissionFixed).toLocaleString("es-CO")} COP` : ""}) y moderación de contenidos en tiempo real desde PostgreSQL.
           </p>
         </div>
 
@@ -335,7 +337,7 @@ export default function AdminDashboardPage() {
                         <div className="text-[11px] text-[#4C4546] font-mono">{tx.buyer_email}</div>
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="font-bold text-[#0071BC]">{tx.score_title || "Partitura Urtext"}</div>
+                        <div className="font-bold text-[#0071BC]">{tx.score_title || "Partitura Digital"}</div>
                         <div className="text-[11px] text-[#4C4546]">{tx.composer_name || "Compositor"}</div>
                       </td>
                       <td className="py-3.5 px-4 text-right font-black font-montserrat text-[#111C2D] whitespace-nowrap">
@@ -379,7 +381,7 @@ export default function AdminDashboardPage() {
                     Comisión de Plataforma
                   </h2>
                   <p className="text-xs text-[#4C4546] font-medium">
-                    Porcentaje de retención por venta de partituras.
+                    Porcentaje de retención y valor fijo por venta de partituras.
                   </p>
                 </div>
               </div>
@@ -394,27 +396,72 @@ export default function AdminDashboardPage() {
             </div>
 
             <form onSubmit={handleSaveGeneralCommission} className="mt-5 space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-[#111C2D] mb-1.5 font-montserrat">
-                  Tasa General de Comisión (%)
-                </label>
-                <div className="relative">
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.5"
-                    required
-                    value={commissionInput}
-                    onChange={(e) => setCommissionInput(parseFloat(e.target.value) || 0)}
-                    className="w-full pl-4 pr-12 py-3 bg-[#F0F3FF] border border-black/10 rounded-xl text-base font-mono font-bold text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
-                  />
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-bold text-[#4C4546]">
-                    %
-                  </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-[#111C2D] mb-1.5 font-montserrat">
+                    Tasa General de Comisión (%)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      required
+                      value={commissionInput}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => {
+                        const clean = e.target.value.replace(/^0+(?=\d)/, "");
+                        e.target.value = clean;
+                        setCommissionInput(clean === "" ? 0 : parseFloat(clean) || 0);
+                      }}
+                      className="w-full pl-4 pr-12 py-3 bg-[#F0F3FF] border border-black/10 rounded-xl text-base font-mono font-bold text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
+                    />
+                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-bold text-[#4C4546]">
+                      %
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#4C4546] mt-1.5">
+                    Porcentaje sobre el valor de la obra.
+                  </p>
                 </div>
-                <p className="text-[11px] text-[#4C4546] mt-1.5">
-                  Aplica a compositores sin acuerdo preferencial pactado.
+
+                <div>
+                  <label className="block text-xs font-bold text-[#111C2D] mb-1.5 font-montserrat">
+                    Valor Fijo por Descarga ($ COP)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min="0"
+                      step="500"
+                      required
+                      value={commissionFixedInput}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => {
+                        const clean = e.target.value.replace(/^0+(?=\d)/, "");
+                        e.target.value = clean;
+                        setCommissionFixedInput(clean === "" ? 0 : parseInt(clean, 10) || 0);
+                      }}
+                      className="w-full pl-4 pr-16 py-3 bg-[#F0F3FF] border border-black/10 rounded-xl text-base font-mono font-bold text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
+                    />
+                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-[#4C4546]">
+                      COP
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#4C4546] mt-1.5">
+                    Monto fijo por descarga (ej. $1.500 COP o $0 COP).
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-3 bg-[#F0F3FF]/60 rounded-xl border border-black/5 text-xs text-[#4C4546]">
+                <div className="flex items-center gap-1.5 font-bold text-[#111C2D]">
+                  <span className="material-symbols-outlined text-sm text-[#0071BC]">info</span>
+                  <span>Fórmula activa: {commissionInput}% + ${commissionFixedInput.toLocaleString("es-CO")} COP por descarga</span>
+                </div>
+                <p className="text-[11px] mt-0.5">
+                  Aplica automáticamente a las partituras de compositores sin acuerdo especial.
                 </p>
               </div>
 
@@ -431,7 +478,7 @@ export default function AdminDashboardPage() {
                 ) : (
                   <>
                     <span className="material-symbols-outlined text-base text-[#FBB03B]">save</span>
-                    Guardar Comisión ({commissionInput}%)
+                    Guardar Comisión ({commissionInput}%{commissionFixedInput > 0 ? ` + $${commissionFixedInput.toLocaleString("es-CO")} COP` : ""})
                   </>
                 )}
               </button>

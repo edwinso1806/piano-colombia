@@ -335,6 +335,28 @@ export async function rejectComposerAdmin(id: string, reason: string, isPermanen
   return await res.json()
 }
 
+export async function updateComposerEditorialAdmin(
+  id: string,
+  payload: {
+    first_name?: string
+    last_name?: string
+    artistic_name?: string
+    region?: string
+    bio_es?: string
+    bio_en?: string
+    auto_translate_en?: boolean
+  }
+) {
+  const res = await fetch(`${MEDUSA_URL}/admin/composers/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || "Error al guardar las correcciones editoriales del compositor")
+  return data
+}
+
 // ----------------------------------------------------------------------
 // 5. Moderación de Partituras (Admin)
 // ----------------------------------------------------------------------
@@ -375,6 +397,38 @@ export async function rejectScoreAdmin(id: string, reason: string) {
   return await res.json()
 }
 
+export async function unpublishScoreAdmin(id: string, reason: string) {
+  const res = await fetch(`${MEDUSA_URL}/admin/scores/${id}/unpublish`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || "Error al retirar la partitura de la tienda")
+  return data
+}
+
+export async function updateScoreEditorialAdmin(
+  id: string,
+  payload: {
+    title?: string
+    instrumentation?: string
+    tonality?: string
+    description_es?: string
+    description_en?: string
+    auto_translate_en?: boolean
+  }
+) {
+  const res = await fetch(`${MEDUSA_URL}/admin/scores/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || "Error al guardar las correcciones editoriales de la partitura")
+  return data
+}
+
 // ----------------------------------------------------------------------
 // 5.1 Estadísticas del Tablero General & Gestión de Comisiones (BD Real)
 // ----------------------------------------------------------------------
@@ -405,13 +459,14 @@ export async function getCommissionSettings() {
   }
 }
 
-export async function updateGeneralCommission(defaultCommission: number) {
+export async function updateGeneralCommission(defaultCommission: number, defaultCommissionFixed?: number) {
   const res = await fetch(`${MEDUSA_URL}/admin/settings/commission`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       type: "general",
       defaultCommission,
+      defaultCommissionFixed: defaultCommissionFixed !== undefined ? defaultCommissionFixed : 0,
     }),
   })
   const data = await res.json().catch(() => ({}))
@@ -421,7 +476,11 @@ export async function updateGeneralCommission(defaultCommission: number) {
   return data
 }
 
-export async function updateComposerCommission(composerId: string, customCommission: number | null) {
+export async function updateComposerCommission(
+  composerId: string, 
+  customCommission: number | null, 
+  customCommissionFixed?: number | null
+) {
   const res = await fetch(`${MEDUSA_URL}/admin/settings/commission`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -429,6 +488,7 @@ export async function updateComposerCommission(composerId: string, customCommiss
       type: "composer",
       composerId,
       customCommission,
+      customCommissionFixed: customCommissionFixed !== undefined ? customCommissionFixed : null,
     }),
   })
   const data = await res.json().catch(() => ({}))
@@ -886,13 +946,13 @@ export async function executeAdminDispersionApi(items: any[], executedBy?: strin
 
 // 7. Gestión de Usuarios Administrativos RBAC
 export async function getAdminUsersApi(requestingUser?: { role?: string; email?: string }) {
-  const params = new URLSearchParams()
-  if (requestingUser?.role) params.append("requesting_user_role", requestingUser.role)
-  if (requestingUser?.email) params.append("requesting_user_email", requestingUser.email)
-  const qs = params.toString() ? `?${params.toString()}` : ""
-  const res = await fetch(`${MEDUSA_URL}/admin/users${qs}`, {
+  const extraHeaders: Record<string, string> = {}
+  if (requestingUser?.role) extraHeaders["x-requesting-user-role"] = requestingUser.role
+  if (requestingUser?.email) extraHeaders["x-requesting-user-email"] = requestingUser.email
+
+  const res = await fetch(`${MEDUSA_URL}/admin/users`, {
     method: "GET",
-    headers: defaultHeaders,
+    headers: getApiHeaders(extraHeaders),
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.message || "Error al consultar usuarios administrativos")
@@ -907,9 +967,13 @@ export async function createAdminUserApi(payload: {
   requesting_user_role?: string
   requesting_user_email?: string
 }) {
+  const extraHeaders: Record<string, string> = {}
+  if (payload.requesting_user_role) extraHeaders["x-requesting-user-role"] = payload.requesting_user_role
+  if (payload.requesting_user_email) extraHeaders["x-requesting-user-email"] = payload.requesting_user_email
+
   const res = await fetch(`${MEDUSA_URL}/admin/users`, {
     method: "POST",
-    headers: defaultHeaders,
+    headers: getApiHeaders(extraHeaders),
     body: JSON.stringify(payload),
   })
   const data = await res.json().catch(() => ({}))
@@ -927,9 +991,13 @@ export async function updateAdminUserApi(payload: {
   requesting_user_role?: string
   requesting_user_email?: string
 }) {
+  const extraHeaders: Record<string, string> = {}
+  if (payload.requesting_user_role) extraHeaders["x-requesting-user-role"] = payload.requesting_user_role
+  if (payload.requesting_user_email) extraHeaders["x-requesting-user-email"] = payload.requesting_user_email
+
   const res = await fetch(`${MEDUSA_URL}/admin/users`, {
     method: "PUT",
-    headers: defaultHeaders,
+    headers: getApiHeaders(extraHeaders),
     body: JSON.stringify(payload),
   })
   const data = await res.json().catch(() => ({}))
@@ -942,9 +1010,13 @@ export async function toggleAdminUserStatusApi(payload: {
   requesting_user_role?: string
   requesting_user_email?: string
 }) {
+  const extraHeaders: Record<string, string> = {}
+  if (payload.requesting_user_role) extraHeaders["x-requesting-user-role"] = payload.requesting_user_role
+  if (payload.requesting_user_email) extraHeaders["x-requesting-user-email"] = payload.requesting_user_email
+
   const res = await fetch(`${MEDUSA_URL}/admin/users`, {
     method: "PATCH",
-    headers: defaultHeaders,
+    headers: getApiHeaders(extraHeaders),
     body: JSON.stringify(payload),
   })
   const data = await res.json().catch(() => ({}))
@@ -957,9 +1029,13 @@ export async function resendAdminUserInvitationApi(payload: {
   requesting_user_role?: string
   requesting_user_email?: string
 }) {
+  const extraHeaders: Record<string, string> = {}
+  if (payload.requesting_user_role) extraHeaders["x-requesting-user-role"] = payload.requesting_user_role
+  if (payload.requesting_user_email) extraHeaders["x-requesting-user-email"] = payload.requesting_user_email
+
   const res = await fetch(`${MEDUSA_URL}/admin/users/resend-invitation`, {
     method: "POST",
-    headers: defaultHeaders,
+    headers: getApiHeaders(extraHeaders),
     body: JSON.stringify(payload),
   })
   const data = await res.json().catch(() => ({}))
@@ -1145,15 +1221,23 @@ export async function updateAdminCmsCategories(categories: any[]) {
 
 export async function createScoreApi(scoreData: Record<string, unknown>) {
   try {
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 60000)
+
     const res = await fetch(`${MEDUSA_URL}/store/scores`, {
       method: "POST",
       headers: defaultHeaders,
       body: JSON.stringify(scoreData),
+      signal: controller.signal,
     })
+    clearTimeout(timeoutId)
     const data = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(data.message || "Error al enviar la partitura")
     return data
   } catch (err: any) {
+    if (err.name === "AbortError") {
+      throw new Error("El servidor tardó demasiado en responder al registrar la partitura. Por favor refresca tu panel para verificar si ya fue registrada.")
+    }
     if (err.name === "TypeError" && (err.message.includes("Failed to fetch") || err.message.includes("fetch failed"))) {
       throw new Error("No se pudo conectar con el backend de Medusa. Verifique que el servicio esté corriendo en http://localhost:9000")
     }
@@ -1169,6 +1253,17 @@ export async function updateScoreApi(slugOrId: string, scoreData: Record<string,
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.message || "Error al actualizar la partitura")
+  return data
+}
+
+export async function unpublishScoreComposerApi(slugOrId: string, reason: string, composerId?: string) {
+  const res = await fetch(`${MEDUSA_URL}/store/scores/${slugOrId}/unpublish`, {
+    method: "POST",
+    headers: defaultHeaders,
+    body: JSON.stringify({ reason, composer_id: composerId }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || "Error al retirar la partitura de la tienda")
   return data
 }
 
@@ -1638,11 +1733,13 @@ export interface CmsLegalSettings {
   composer_terms: CmsLegalDocument
   privacy_policy: CmsLegalDocument
   default_commission_percentage?: number
+  default_commission_fixed_cop?: number
   author_percentage?: number
 }
 
 export const DEFAULT_CMS_LEGAL_SETTINGS: CmsLegalSettings = {
   default_commission_percentage: 20,
+  default_commission_fixed_cop: 0,
   author_percentage: 80,
   composer_terms: {
     id: "composer_terms",
@@ -1655,7 +1752,7 @@ export const DEFAULT_CMS_LEGAL_SETTINGS: CmsLegalSettings = {
     updated_at_text_es: "Última versión: 2 de Septiembre, 2026",
     updated_at_text_en: "Last updated: September 2, 2026",
     content_es: `1. OBJETO Y REGISTRO DE OBRAS
-El presente acuerdo regula la relación editorial entre Piano Colombia y el Compositor para la catalogación, publicación y distribución digital de partituras en formato Urtext y ediciones críticas.
+El presente acuerdo regula la relación editorial entre Piano Colombia y el Compositor para la catalogación, publicación y distribución digital de partituras y ediciones musicales oficiales.
 
 2. DERECHOS DE AUTOR Y PROPIEDAD INTELECTUAL
 El compositor conserva en todo momento el 100% de la titularidad sobre sus derechos morales y patrimoniales de autor, amparados por la Ley 23 de 1982 de la República de Colombia y los tratados internacionales de la OMPI. El compositor concede a Piano Colombia una licencia no exclusiva para la comercialización digital, estampado de sellos DRM nominales y custodia en servidores de alta disponibilidad.
@@ -1669,7 +1766,7 @@ Las regalías se liquidarán periódicamente de acuerdo con los ciclos oficiales
 5. COMITÉ EDITORIAL Y CURADURÍA
 Toda obra postulada ingresará a una etapa de revisión técnica y musicológica. Piano Colombia se reserva el derecho de solicitar ajustes formales de grabado musical previo a su publicación en la tienda pública.`,
     content_en: `1. PURPOSE AND WORK REGISTRATION
-This agreement governs the editorial partnership between Piano Colombia and the Composer for the cataloging, publication, and digital distribution of sheet music in Urtext and critical editions.
+This agreement governs the editorial partnership between Piano Colombia and the Composer for the cataloging, publication, and digital distribution of official sheet music editions.
 
 2. COPYRIGHT AND INTELLECTUAL PROPERTY
 The composer retains 100% of moral and economic copyrights under Colombian Copyright Law (Law 23 of 1982) and WIPO international conventions. The composer grants Piano Colombia a non-exclusive license for digital distribution, personalized DRM watermarking, and secure cloud storage.
@@ -1788,8 +1885,8 @@ export const DEFAULT_CMS_WHATSAPP_SETTINGS: CmsWhatsAppSettings = {
     agent_name_en: "Sales & Customer Support",
     response_time_es: "Responde habitualmente en pocos minutos",
     response_time_en: "Usually replies in a few minutes",
-    welcome_bubble_es: "¡Hola! 👋 Bienvenido a la tienda oficial de Piano Colombia. ¿Tienes dudas con alguna partitura, formato Urtext o proceso de pago? Escríbenos y te ayudamos de inmediato.",
-    welcome_bubble_en: "Hello! 👋 Welcome to the official Piano Colombia store. Do you have questions about sheet music, Urtext editions, or payments? Chat with us and we'll help right away.",
+    welcome_bubble_es: "¡Hola! 👋 Bienvenido a la tienda oficial de Piano Colombia. ¿Tienes dudas con alguna partitura, formato digital o proceso de pago? Escríbenos y te ayudamos de inmediato.",
+    welcome_bubble_en: "Hello! 👋 Welcome to the official Piano Colombia store. Do you have questions about sheet music, digital editions, or payments? Chat with us and we'll help right away.",
     is_active: true,
   },
   composer_support: {

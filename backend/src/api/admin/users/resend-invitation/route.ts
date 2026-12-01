@@ -27,7 +27,9 @@ function isUserSuperAdmin(requestingRole?: string, requestingEmail?: string) {
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const client = getPgClient()
   try {
-    const { userId, requesting_user_role, requesting_user_email } = (req.body as any) || {}
+    const { userId } = (req.body as any) || {}
+    const requesting_user_role = (req.headers["x-requesting-user-role"] as string) || (req.body as any)?.requesting_user_role
+    const requesting_user_email = (req.headers["x-requesting-user-email"] as string) || (req.body as any)?.requesting_user_email
 
     // Validar RBAC
     if (!isUserSuperAdmin(requesting_user_role, requesting_user_email)) {

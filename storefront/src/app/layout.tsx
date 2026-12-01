@@ -22,7 +22,7 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: "Piano Colombia | Archivo & Partituras Digitales",
-  description: "Marketplace y archivo digital urtext del patrimonio pianístico de Colombia y Latinoamérica.",
+  description: "Marketplace y archivo digital del patrimonio pianístico de Colombia y Latinoamérica.",
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },

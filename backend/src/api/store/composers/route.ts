@@ -95,13 +95,29 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     const baseSlug = `${body.first_name}-${body.last_name || ""}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
     const uniqueSlug = `${baseSlug}-${Date.now().toString().slice(-4)}`
 
+    let resolvedBioEn: string | null = body.bio_en || null
+    if (body.bio_es && typeof body.bio_es === "string" && body.bio_es.trim() && (!resolvedBioEn || !resolvedBioEn.trim())) {
+      try {
+        const transUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=en&dt=t&q=${encodeURIComponent(body.bio_es.trim())}`
+        const transRes = await fetch(transUrl)
+        if (transRes.ok) {
+          const transJson: any = await transRes.json()
+          if (Array.isArray(transJson) && Array.isArray(transJson[0])) {
+            resolvedBioEn = transJson[0].map((s: any) => s[0]).join("")
+          }
+        }
+      } catch (err: any) {
+        console.warn("⚠️ [COMPOSER CREATE] Auto-traducción de bio_es omitida:", err.message)
+      }
+    }
+
     const composer = await composerModuleService.createComposers({
       first_name: body.first_name,
       last_name: body.last_name || "",
       artistic_name: body.artistic_name || `${body.first_name} ${body.last_name || ""}`.trim(),
       slug: body.slug || uniqueSlug,
       bio_es: body.bio_es || null,
-      bio_en: body.bio_en || null,
+      bio_en: resolvedBioEn,
       region: body.region || null,
       era: body.era || null,
       email: normalizedEmail,

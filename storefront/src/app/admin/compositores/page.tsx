@@ -7,7 +7,8 @@ import {
   approveComposerAdmin,
   rejectComposerAdmin,
   getCommissionSettings,
-  updateComposerCommission
+  updateComposerCommission,
+  updateComposerEditorialAdmin,
 } from "@/lib/api-client";
 
 export default function AdminCompositoresPage() {
@@ -18,9 +19,22 @@ export default function AdminCompositoresPage() {
   const [rejectionReason, setRejectionReason] = useState("");
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [defaultCommission, setDefaultCommission] = useState<number>(15);
+  const [defaultCommissionFixed, setDefaultCommissionFixed] = useState<number>(0);
   const [editingCommissionId, setEditingCommissionId] = useState<string | null>(null);
   const [commissionValueInput, setCommissionValueInput] = useState<string>("");
+  const [commissionFixedInput, setCommissionFixedInput] = useState<string>("");
   const [expandedPhotoUrl, setExpandedPhotoUrl] = useState<string | null>(null);
+
+  // Modal de Corrección Editorial / Ortográfica (sin alterar estado de moderación)
+  const [editingComposerText, setEditingComposerText] = useState<any | null>(null);
+  const [editFirstName, setEditFirstName] = useState("");
+  const [editLastName, setEditLastName] = useState("");
+  const [editArtisticName, setEditArtisticName] = useState("");
+  const [editRegion, setEditRegion] = useState("");
+  const [editBioEs, setEditBioEs] = useState("");
+  const [editBioEn, setEditBioEn] = useState("");
+  const [editAutoTranslateEn, setEditAutoTranslateEn] = useState(true);
+  const [savingEditorial, setSavingEditorial] = useState(false);
 
   // Estados para Toast Notification y Validación en Modal
   const [toast, setToast] = useState<{
@@ -48,6 +62,7 @@ export default function AdminCompositoresPage() {
 
       if (commissionData && commissionData.success) {
         setDefaultCommission(commissionData.defaultCommission || 15);
+        setDefaultCommissionFixed(commissionData.defaultCommissionFixed || 0);
       }
 
       const commissionMap = new Map();
@@ -55,7 +70,9 @@ export default function AdminCompositoresPage() {
         commissionData.composers.forEach((c: any) => {
           commissionMap.set(c.id, {
             customCommission: c.customCommission,
+            customCommissionFixed: c.customCommissionFixed,
             effectiveCommission: c.effectiveCommission,
+            effectiveCommissionFixed: c.effectiveCommissionFixed,
           });
         });
       }
@@ -87,7 +104,9 @@ export default function AdminCompositoresPage() {
             accountType: c.bank_account?.account_type || "Ahorros",
             accountNumber: c.bank_account?.account_number || "No especificado",
             customCommission: commInfo?.customCommission ?? (c.commission_percentage !== null ? Number(c.commission_percentage) : null),
+            customCommissionFixed: commInfo?.customCommissionFixed ?? (c.commission_fixed_cop !== null && c.commission_fixed_cop !== undefined ? Number(c.commission_fixed_cop) : null),
             effectiveCommission: commInfo?.effectiveCommission ?? (c.commission_percentage !== null ? Number(c.commission_percentage) : (commissionData?.defaultCommission || 15)),
+            effectiveCommissionFixed: commInfo?.effectiveCommissionFixed ?? (c.commission_fixed_cop !== null && c.commission_fixed_cop !== undefined ? Number(c.commission_fixed_cop) : (commissionData?.defaultCommissionFixed || 0)),
           };
         }));
       } else {
@@ -103,6 +122,64 @@ export default function AdminCompositoresPage() {
   useEffect(() => {
     fetchComposersAndSettings();
   }, []);
+
+  const openComposerEditorialModal = (c: any) => {
+    setEditingComposerText(c);
+    setEditFirstName(c.firstName || "");
+    setEditLastName(c.lastName || "");
+    setEditArtisticName(c.pseudonym && c.pseudonym !== "N/A" ? c.pseudonym : "");
+    setEditRegion(c.city || "");
+    setEditBioEs(c.bioEs || "");
+    setEditBioEn(c.bioEn || "");
+    setEditAutoTranslateEn(!c.bioEn);
+  };
+
+  const handleSaveComposerEditorial = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingComposerText) return;
+    setSavingEditorial(true);
+    try {
+      const res = await updateComposerEditorialAdmin(editingComposerText.id, {
+        first_name: editFirstName.trim(),
+        last_name: editLastName.trim(),
+        artistic_name: editArtisticName.trim(),
+        region: editRegion.trim(),
+        bio_es: editBioEs,
+        bio_en: editBioEn,
+        auto_translate_en: editAutoTranslateEn,
+      });
+      const updated = res?.composer;
+      setComposersList((prev) =>
+        prev.map((item) =>
+          item.id === editingComposerText.id
+            ? {
+                ...item,
+                firstName: updated?.first_name ?? editFirstName.trim(),
+                lastName: updated?.last_name ?? editLastName.trim(),
+                pseudonym: updated?.artistic_name || "N/A",
+                name:
+                  updated?.artistic_name ||
+                  `${updated?.first_name || editFirstName} ${updated?.last_name || editLastName}`.trim() ||
+                  item.name,
+                city: updated?.region ?? editRegion.trim(),
+                bioEs: updated?.bio_es ?? editBioEs.trim(),
+                bioEn: updated?.bio_en ?? editBioEn.trim(),
+              }
+            : item
+        )
+      );
+      setEditingComposerText(null);
+      showToast(
+        "success",
+        "Corrección Editorial Guardada",
+        "Se actualizaron los textos del compositor sin modificar su estado de aprobación."
+      );
+    } catch (err: any) {
+      showToast("error", "Error al Guardar", err.message || "No se pudieron guardar los cambios.");
+    } finally {
+      setSavingEditorial(false);
+    }
+  };
 
   const handleApprove = async (id: string) => {
     setActionLoading(id);
@@ -178,16 +255,21 @@ export default function AdminCompositoresPage() {
     setActionLoading(composerId);
     try {
       const val = commissionValueInput.trim() === "" ? null : Number(commissionValueInput);
-      await updateComposerCommission(composerId, val);
+      const fixedVal = commissionFixedInput.trim() === "" ? null : Number(commissionFixedInput);
+      await updateComposerCommission(composerId, val, fixedVal);
       showToast(
         "success",
         "Comisión Actualizada",
-        val !== null ? `Comisión fijada al ${val}% para este compositor.` : "Se restableció a la comisión general de la plataforma."
+        val !== null || fixedVal !== null
+          ? `Comisión fijada al ${val !== null ? `${val}%` : `${defaultCommission}% (general)`} + $${(fixedVal !== null ? fixedVal : defaultCommissionFixed).toLocaleString("es-CO")} COP.`
+          : "Se restableció a la comisión general de la plataforma."
       );
       setEditingCommissionId(null);
+      setCommissionValueInput("");
+      setCommissionFixedInput("");
       fetchComposersAndSettings();
     } catch (err: any) {
-      showToast("error", "Error al Guardar Comisión", err.message || "No se pudo actualizar el porcentaje.");
+      showToast("error", "Error al Guardar Comisión", err.message || "No se pudo actualizar la comisión.");
     } finally {
       setActionLoading(null);
     }
@@ -226,16 +308,18 @@ export default function AdminCompositoresPage() {
           <span className="material-symbols-outlined text-amber-600 text-xl shrink-0">percent</span>
           <div>
             <span className="font-extrabold font-montserrat text-[#111C2D]">Comisión General Vigente: </span>
-            <span className="font-black text-[#0071BC] font-mono">{defaultCommission}%</span>
-            <span className="text-[#4C4546] ml-2 font-medium">(Aplica a los autores sin tasa personalizada).</span>
+            <span className="font-black text-[#0071BC] font-mono">
+              {defaultCommission}%{defaultCommissionFixed > 0 ? ` + $${defaultCommissionFixed.toLocaleString("es-CO")} COP` : ""}
+            </span>
+            <span className="text-[#4C4546] ml-2 font-medium">(Aplica por descarga a los autores sin tasa personalizada).</span>
           </div>
         </div>
 
         <Link
-          href="/admin/dashboard"
+          href="/admin/cms"
           className="text-[11px] font-extrabold text-[#0071BC] hover:underline font-montserrat"
         >
-          Editar Comisión General en Tablero →
+          Editar Comisión General en CMS / Configuración →
         </Link>
       </div>
 
@@ -441,9 +525,20 @@ export default function AdminCompositoresPage() {
 
             {/* SECCIÓN BIOGRÁFICA (ESPAÑOL E INGLÉS) */}
             <div className="p-4 bg-[#F0F3FF]/40 rounded-xl border border-black/5 space-y-3">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-[#0071BC] text-lg">history_edu</span>
-                <span className="text-xs font-extrabold font-montserrat text-[#111C2D]">Ficha Biográfica del Autor</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[#0071BC] text-lg">history_edu</span>
+                  <span className="text-xs font-extrabold font-montserrat text-[#111C2D]">Ficha Biográfica del Autor</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openComposerEditorialModal(c)}
+                  className="px-3 py-1.5 bg-white hover:bg-[#0071BC] text-[#0071BC] hover:text-white border border-[#0071BC]/25 rounded-xl text-[11px] font-bold font-montserrat transition shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
+                  title="Corregir ortografía o redacción sin rechazar ni re-moderar el perfil"
+                >
+                  <span className="material-symbols-outlined text-sm">spellcheck</span>
+                  <span>Editar Textos / Ortografía</span>
+                </button>
               </div>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -464,66 +559,96 @@ export default function AdminCompositoresPage() {
             </div>
 
             {/* SECCIÓN DE COMISIÓN INDIVIDUALIZADA */}
-            <div className="p-4 bg-amber-50/50 rounded-xl border border-amber-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="p-4 bg-amber-50/50 rounded-xl border border-amber-200/60 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-extrabold font-montserrat text-[#111C2D]">Comisión de Plataforma para este Autor:</span>
                   <span className={`px-2 py-0.5 rounded text-[11px] font-black font-mono ${
-                    c.customCommission !== null ? "bg-[#0071BC] text-white" : "bg-[#FBB03B]/30 text-[#111C2D]"
+                    c.customCommission !== null || c.customCommissionFixed !== null ? "bg-[#0071BC] text-white" : "bg-[#FBB03B]/30 text-[#111C2D]"
                   }`}>
-                    {c.effectiveCommission}%
+                    {c.effectiveCommission}%{c.effectiveCommissionFixed > 0 ? ` + $${c.effectiveCommissionFixed.toLocaleString("es-CO")} COP` : ""}
                   </span>
                   <span className="text-[11px] text-[#4C4546] font-medium">
-                    ({c.customCommission !== null ? "Tasa personalizada" : "Heredada de la tasa general"})
+                    ({c.customCommission !== null || c.customCommissionFixed !== null ? "Tasa personalizada" : "Heredada de la tasa general"})
                   </span>
                 </div>
                 <p className="text-[11px] text-[#4C4546] mt-0.5">
-                  El compositor recibe el <strong>{100 - c.effectiveCommission}%</strong> neto de cada venta de sus partituras.
+                  El autor recibe el <strong>{100 - c.effectiveCommission}%{c.effectiveCommissionFixed > 0 ? ` - $${c.effectiveCommissionFixed.toLocaleString("es-CO")} COP` : ""}</strong> por cada venta de sus partituras.
                 </p>
               </div>
 
               {editingCommissionId === c.id ? (
-                <div className="flex items-center gap-2 self-start sm:self-auto">
-                  <div className="relative w-24">
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.5"
-                      placeholder={defaultCommission.toString()}
-                      value={commissionValueInput}
-                      onChange={(e) => setCommissionValueInput(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-black/20 rounded-lg text-xs font-mono font-bold text-center"
-                    />
-                    <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-bold text-[#4C4546]">%</span>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 self-start lg:self-auto">
+                  <div className="flex items-center gap-2">
+                    <div className="relative w-24">
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.5"
+                        placeholder={defaultCommission.toString()}
+                        value={commissionValueInput}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => {
+                          const clean = e.target.value.replace(/^0+(?=\d)/, "");
+                          e.target.value = clean;
+                          setCommissionValueInput(clean);
+                        }}
+                        className="w-full px-2.5 py-1.5 bg-white border border-black/20 rounded-lg text-xs font-mono font-bold text-center"
+                        title="Porcentaje de comisión (%)"
+                      />
+                      <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-bold text-[#4C4546]">%</span>
+                    </div>
+                    <div className="relative w-32">
+                      <input
+                        type="number"
+                        min="0"
+                        step="500"
+                        placeholder={defaultCommissionFixed.toString()}
+                        value={commissionFixedInput}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => {
+                          const clean = e.target.value.replace(/^0+(?=\d)/, "");
+                          e.target.value = clean;
+                          setCommissionFixedInput(clean);
+                        }}
+                        className="w-full px-2.5 py-1.5 bg-white border border-black/20 rounded-lg text-xs font-mono font-bold text-center"
+                        title="Valor fijo por descarga en COP"
+                      />
+                      <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#4C4546]">COP</span>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => handleSaveComposerCommission(c.id)}
-                    disabled={actionLoading === c.id}
-                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold font-montserrat"
-                  >
-                    Guardar
-                  </button>
-                  <button
-                    onClick={() => {
-                      setEditingCommissionId(null);
-                      setCommissionValueInput("");
-                    }}
-                    className="px-2.5 py-1.5 text-xs text-[#4C4546] hover:text-[#111C2D]"
-                  >
-                    Cancelar
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleSaveComposerCommission(c.id)}
+                      disabled={actionLoading === c.id}
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold font-montserrat cursor-pointer"
+                    >
+                      Guardar
+                    </button>
+                    <button
+                      onClick={() => {
+                        setEditingCommissionId(null);
+                        setCommissionValueInput("");
+                        setCommissionFixedInput("");
+                      }}
+                      className="px-2.5 py-1.5 text-xs text-[#4C4546] hover:text-[#111C2D] cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <button
                   onClick={() => {
                     setEditingCommissionId(c.id);
                     setCommissionValueInput(c.customCommission !== null ? c.customCommission.toString() : "");
+                    setCommissionFixedInput(c.customCommissionFixed !== null && c.customCommissionFixed !== undefined ? c.customCommissionFixed.toString() : "");
                   }}
-                  className="px-3.5 py-1.5 bg-white hover:bg-[#111C2D] text-[#111C2D] hover:text-white border border-black/10 rounded-xl text-xs font-bold font-montserrat transition shadow-2xs inline-flex items-center gap-1 self-start sm:self-auto"
+                  className="px-3.5 py-1.5 bg-white hover:bg-[#111C2D] text-[#111C2D] hover:text-white border border-black/10 rounded-xl text-xs font-bold font-montserrat transition shadow-2xs inline-flex items-center gap-1 self-start lg:self-auto cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-sm">edit</span>
-                  {c.customCommission !== null ? "Modificar % Comisión" : "Asignar % Especial"}
+                  {c.customCommission !== null || c.customCommissionFixed !== null ? "Modificar Comisión" : "Asignar Comisión Especial"}
                 </button>
               )}
             </div>
@@ -766,6 +891,165 @@ export default function AdminCompositoresPage() {
             >
               <span className="material-symbols-outlined text-base">close</span>
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Edición Editorial / Ortográfica del Compositor */}
+      {editingComposerText && (
+        <div
+          onClick={() => !savingEditorial && setEditingComposerText(null)}
+          className="fixed inset-0 z-[9999] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl p-6 sm:p-8 max-w-2xl w-full border border-slate-200 shadow-2xl space-y-5 my-8 text-[#111C2D]"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h3 className="text-lg font-black font-montserrat text-[#111C2D] flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[#0071BC]">spellcheck</span>
+                  <span>Edición Editorial del Perfil</span>
+                </h3>
+                <p className="text-xs text-[#4C4546] mt-0.5">
+                  Corrige errores de ortografía o redacción directamente sin rechazar ni reiniciar la moderación.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingEditorial}
+                onClick={() => setEditingComposerText(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveComposerEditorial} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-[#111C2D] mb-1 font-montserrat">
+                    Nombres
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editFirstName}
+                    onChange={(e) => setEditFirstName(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-[#F0F3FF] border border-black/10 rounded-xl font-medium text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#111C2D] mb-1 font-montserrat">
+                    Apellidos
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editLastName}
+                    onChange={(e) => setEditLastName(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-[#F0F3FF] border border-black/10 rounded-xl font-medium text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-[#111C2D] mb-1 font-montserrat">
+                    Nombre Artístico / Seudónimo
+                  </label>
+                  <input
+                    type="text"
+                    value={editArtisticName}
+                    onChange={(e) => setEditArtisticName(e.target.value)}
+                    placeholder="Opcional"
+                    className="w-full px-3.5 py-2.5 bg-[#F0F3FF] border border-black/10 rounded-xl font-medium text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#111C2D] mb-1 font-montserrat">
+                    Ciudad / Región
+                  </label>
+                  <input
+                    type="text"
+                    value={editRegion}
+                    onChange={(e) => setEditRegion(e.target.value)}
+                    placeholder="ej. Bogotá, Medellín..."
+                    className="w-full px-3.5 py-2.5 bg-[#F0F3FF] border border-black/10 rounded-xl font-medium text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#111C2D] mb-1 font-montserrat">
+                  🇨🇴 Biografía (Español)
+                </label>
+                <textarea
+                  rows={5}
+                  value={editBioEs}
+                  onChange={(e) => setEditBioEs(e.target.value)}
+                  placeholder="Biografía del compositor en español..."
+                  className="w-full px-3.5 py-2.5 bg-[#F0F3FF] border border-black/10 rounded-xl font-medium text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC] leading-relaxed"
+                />
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label className="block font-bold text-[#111C2D] font-montserrat">
+                    🇺🇸 Biography (English)
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#0071BC] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={editAutoTranslateEn}
+                      onChange={(e) => setEditAutoTranslateEn(e.target.checked)}
+                      className="rounded border-slate-300 text-[#0071BC] focus:ring-[#0071BC]"
+                    />
+                    <span>Re-traducir automáticamente desde Español al guardar</span>
+                  </label>
+                </div>
+                <textarea
+                  rows={4}
+                  value={editBioEn}
+                  disabled={editAutoTranslateEn}
+                  onChange={(e) => setEditBioEn(e.target.value)}
+                  placeholder={
+                    editAutoTranslateEn
+                      ? "Se generará automáticamente a partir del texto en español al guardar..."
+                      : "Biografía en inglés..."
+                  }
+                  className="w-full px-3.5 py-2.5 bg-[#F0F3FF] border border-black/10 rounded-xl font-medium text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC] leading-relaxed disabled:opacity-60"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={savingEditorial}
+                  onClick={() => setEditingComposerText(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 font-bold text-slate-700 hover:bg-slate-50 font-montserrat cursor-pointer disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEditorial}
+                  className="px-5 py-2.5 bg-[#0071BC] hover:bg-[#005a96] text-white font-extrabold rounded-xl transition font-montserrat inline-flex items-center gap-2 shadow-md cursor-pointer disabled:opacity-50"
+                >
+                  {savingEditorial ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Guardando...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="material-symbols-outlined text-sm">save</span>
+                      <span>Guardar Correcciones</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

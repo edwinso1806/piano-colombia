@@ -66,6 +66,7 @@ export default function CompositorPagosPage() {
     pendingBalanceCOP: 0,
   });
   const [commissionPercentage, setCommissionPercentage] = useState(15);
+  const [commissionFixedCOP, setCommissionFixedCOP] = useState(0);
   const [salesHistory, setSalesHistory] = useState<SaleItem[]>([]);
   const [payoutHistory, setPayoutHistory] = useState<PayoutRecord[]>([]);
   const [activeTab, setActiveTab] = useState<"pending_sales" | "disbursements">("pending_sales");
@@ -106,6 +107,9 @@ export default function CompositorPagosPage() {
           }
           if (payoutsData.composer?.commissionPercentage !== undefined) {
             setCommissionPercentage(payoutsData.composer.commissionPercentage);
+          }
+          if (payoutsData.composer?.commissionFixedCOP !== undefined) {
+            setCommissionFixedCOP(payoutsData.composer.commissionFixedCOP || 0);
           }
           if (payoutsData.salesHistory) {
             setSalesHistory(payoutsData.salesHistory);
@@ -176,8 +180,8 @@ export default function CompositorPagosPage() {
           </h1>
           <p className="text-xs md:text-sm text-[#4C4546] font-medium max-w-2xl leading-relaxed">
             {isEn
-              ? `Check your net royalties from digital score sales (${composerParticipationPercentage}% net for you / ${commissionPercentage}% platform fee) transferred via Wompi disbursement.`
-              : `Consulta las regalías generadas por las ventas de tus partituras (${composerParticipationPercentage}% neto para ti / ${commissionPercentage}% comisión de la plataforma) transferidas vía dispersión Wompi.`}
+              ? `Check your net royalties from digital score sales (${composerParticipationPercentage}% net for you${commissionFixedCOP > 0 ? ` - ${formatCOP(commissionFixedCOP)}` : ""} / ${commissionPercentage}%${commissionFixedCOP > 0 ? ` + ${formatCOP(commissionFixedCOP)}` : ""} platform fee) transferred via Wompi disbursement.`
+              : `Consulta las regalías generadas por las ventas de tus partituras (${composerParticipationPercentage}% neto para ti${commissionFixedCOP > 0 ? ` - ${formatCOP(commissionFixedCOP)}` : ""} / ${commissionPercentage}%${commissionFixedCOP > 0 ? ` + ${formatCOP(commissionFixedCOP)}` : ""} comisión de la plataforma) transferidas vía dispersión Wompi.`}
           </p>
         </div>
 
@@ -440,9 +444,11 @@ export default function CompositorPagosPage() {
                       <th className="py-3.5 px-4">Comprador</th>
                       <th className="py-3.5 px-4">Ref. Pedido</th>
                       <th className="py-3.5 px-4 text-right">Venta Bruta</th>
-                      <th className="py-3.5 px-4 text-right">Comisión PC ({commissionPercentage}%)</th>
+                      <th className="py-3.5 px-4 text-right">
+                        Comisión PC ({commissionPercentage}%{commissionFixedCOP > 0 ? ` + ${formatCOP(commissionFixedCOP)}` : ""})
+                      </th>
                       <th className="py-3.5 px-4 sm:px-6 text-right font-black text-[#0071BC]">
-                        Tu Regalía ({composerParticipationPercentage}%)
+                        Tu Regalía ({composerParticipationPercentage}%{commissionFixedCOP > 0 ? ` - ${formatCOP(commissionFixedCOP)}` : ""})
                       </th>
                       <th className="py-3.5 px-4 text-center">Estado de Pago</th>
                     </tr>

@@ -19,6 +19,7 @@ export interface CmsLegalSettings {
   privacy_policy: CmsLegalDocument
   default_commission_percentage?: number
   author_percentage?: number
+  default_commission_fixed_cop?: number
 }
 
 function getPgClient() {
@@ -30,39 +31,46 @@ function getPgClient() {
 export function interpolateCommission(
   text: string,
   authorPct: number,
-  platformPct: number
+  platformPct: number,
+  fixedCOP: number = 0
 ): string {
   if (!text) return text
+
+  const fixedSuffixEs = fixedCOP > 0 ? ` + $${fixedCOP.toLocaleString("es-CO")} COP fijos` : ""
+  const fixedSuffixEn = fixedCOP > 0 ? ` + $${fixedCOP.toLocaleString("es-CO")} COP fixed fee` : ""
+
   let result = text
     .replace(/\{author_percent\}/g, String(authorPct))
     .replace(/\{platform_percent\}/g, String(platformPct))
+    .replace(/\{fixed_fee\}/g, fixedCOP > 0 ? `$${fixedCOP.toLocaleString("es-CO")} COP` : "")
+    .replace(/\{commission_fixed\}/g, fixedCOP > 0 ? `$${fixedCOP.toLocaleString("es-CO")} COP` : "")
 
   // Reemplazo dinámico de cualquier porcentaje preexistente o estático en la frase de liquidación
   result = result.replace(
-    /\b\d+%\s*neto\s*autor\s*\/\s*\d+%\s*plataforma\b/gi,
-    `${authorPct}% neto autor / ${platformPct}% plataforma`
+    /\b\d+%\s*neto\s*autor\s*\/\s*\d+%\s*plataforma(?:\s*\+\s*\$[\d\.,]+\s*COP\s*fijos)?\b/gi,
+    `${authorPct}% neto autor / ${platformPct}% plataforma${fixedSuffixEs}`
   )
   result = result.replace(
-    /\b\d+%\s*net\s*author\s*\/\s*\d+%\s*platform\b/gi,
-    `${authorPct}% net author / ${platformPct}% platform`
+    /\b\d+%\s*net\s*author\s*\/\s*\d+%\s*platform(?:\s*\+\s*\$[\d\.,]+\s*COP\s*fixed\s*fee)?\b/gi,
+    `${authorPct}% net author / ${platformPct}% platform${fixedSuffixEn}`
   )
 
   // Reemplazo en las cláusulas de texto extenso (ej. Cláusula 3 de regalías)
   result = result.replace(
     /percibirá el \d+% del valor neto/gi,
-    `percibirá el ${authorPct}% del valor neto`
+    `percibirá el ${authorPct}% del valor neto${fixedCOP > 0 ? ` (descontando ${fixedSuffixEs} por descarga)` : ""}`
   )
   result = result.replace(
     /retendrá el \d+% restante/gi,
-    `retendrá el ${platformPct}% restante`
+    `retendrá el ${platformPct}% restante${fixedSuffixEs}`
   )
   result = result.replace(
     /receives \d+% net of the retail price/gi,
-    `receives ${authorPct}% net of the retail price`
+    `receives ${authorPct}% net of the retail price${fixedCOP > 0 ? ` (minus ${fixedSuffixEn} per download)` : ""}`
   )
   result = result.replace(
     /retains \d+% covering payment/gi,
-    `retains ${platformPct}% covering payment`
+    `retains ${platformPct}%${fixedSuffixEn} covering payment`
   )
 
   return result
@@ -70,6 +78,7 @@ export function interpolateCommission(
 
 export const DEFAULT_CMS_LEGAL_SETTINGS: CmsLegalSettings = {
   default_commission_percentage: 20,
+  default_commission_fixed_cop: 0,
   author_percentage: 80,
   composer_terms: {
     id: "composer_terms",
@@ -82,7 +91,7 @@ export const DEFAULT_CMS_LEGAL_SETTINGS: CmsLegalSettings = {
     updated_at_text_es: "Última versión: 2 de Septiembre, 2026",
     updated_at_text_en: "Last updated: September 2, 2026",
     content_es: `1. OBJETO Y REGISTRO DE OBRAS
-El presente acuerdo regula la relación editorial entre Piano Colombia y el Compositor para la catalogación, publicación y distribución digital de partituras en formato Urtext y ediciones críticas.
+El presente acuerdo regula la relación editorial entre Piano Colombia y el Compositor para la catalogación, publicación y distribución digital de partituras y ediciones musicales oficiales.
 
 2. DERECHOS DE AUTOR Y PROPIEDAD INTELECTUAL
 El compositor conserva en todo momento el 100% de la titularidad sobre sus derechos morales y patrimoniales de autor, amparados por la Ley 23 de 1982 de la República de Colombia y los tratados internacionales de la OMPI. El compositor concede a Piano Colombia una licencia no exclusiva para la comercialización digital, estampado de sellos DRM nominales y custodia en servidores de alta disponibilidad.
@@ -96,7 +105,7 @@ Las regalías se liquidarán periódicamente de acuerdo con los ciclos oficiales
 5. COMITÉ EDITORIAL Y CURADURÍA
 Toda obra postulada ingresará a una etapa de revisión técnica y musicológica. Piano Colombia se reserva el derecho de solicitar ajustes formales de grabado musical previo a su publicación en la tienda pública.`,
     content_en: `1. PURPOSE AND WORK REGISTRATION
-This agreement governs the editorial partnership between Piano Colombia and the Composer for the cataloging, publication, and digital distribution of sheet music in Urtext and critical editions.
+This agreement governs the editorial partnership between Piano Colombia and the Composer for the cataloging, publication, and digital distribution of official sheet music editions.
 
 2. COPYRIGHT AND INTELLECTUAL PROPERTY
 The composer retains 100% of moral and economic copyrights under Colombian Copyright Law (Law 23 of 1982) and WIPO international conventions. The composer grants Piano Colombia a non-exclusive license for digital distribution, personalized DRM watermarking, and secure cloud storage.
@@ -150,11 +159,17 @@ export async function getCmsLegalSettings(): Promise<CmsLegalSettings> {
 
     // 1. Consultar comisión por defecto en platform_settings
     const commRes = await client.query(
-      "SELECT value FROM platform_settings WHERE key = 'default_commission_percentage' LIMIT 1;"
+      "SELECT key, value FROM platform_settings WHERE key IN ('default_commission_percentage', 'default_commission_fixed_cop');"
     )
-    const defaultCommission = commRes.rows.length > 0 && commRes.rows[0].value
-      ? Number(commRes.rows[0].value)
+    const settingsMap = new Map<string, string>()
+    commRes.rows.forEach((r: any) => settingsMap.set(r.key, r.value))
+
+    const defaultCommission = settingsMap.has("default_commission_percentage") && settingsMap.get("default_commission_percentage")
+      ? Number(settingsMap.get("default_commission_percentage"))
       : 20
+    const defaultCommissionFixed = settingsMap.has("default_commission_fixed_cop") && settingsMap.get("default_commission_fixed_cop")
+      ? Number(settingsMap.get("default_commission_fixed_cop"))
+      : 0
     const authorPercentage = 100 - defaultCommission
 
     const res = await client.query(
@@ -164,6 +179,7 @@ export async function getCmsLegalSettings(): Promise<CmsLegalSettings> {
     let settings: CmsLegalSettings = {
       ...DEFAULT_CMS_LEGAL_SETTINGS,
       default_commission_percentage: defaultCommission,
+      default_commission_fixed_cop: defaultCommissionFixed,
       author_percentage: authorPercentage,
     }
 
@@ -180,6 +196,7 @@ export async function getCmsLegalSettings(): Promise<CmsLegalSettings> {
             ...(parsed.privacy_policy || {}),
           },
           default_commission_percentage: defaultCommission,
+          default_commission_fixed_cop: defaultCommissionFixed,
           author_percentage: authorPercentage,
         }
       } catch (err) {
@@ -202,22 +219,26 @@ export async function getCmsLegalSettings(): Promise<CmsLegalSettings> {
     settings.composer_terms.checkbox_text_es = interpolateCommission(
       settings.composer_terms.checkbox_text_es,
       authorPercentage,
-      defaultCommission
+      defaultCommission,
+      defaultCommissionFixed
     )
     settings.composer_terms.checkbox_text_en = interpolateCommission(
       settings.composer_terms.checkbox_text_en,
       authorPercentage,
-      defaultCommission
+      defaultCommission,
+      defaultCommissionFixed
     )
     settings.composer_terms.content_es = interpolateCommission(
       settings.composer_terms.content_es,
       authorPercentage,
-      defaultCommission
+      defaultCommission,
+      defaultCommissionFixed
     )
     settings.composer_terms.content_en = interpolateCommission(
       settings.composer_terms.content_en,
       authorPercentage,
-      defaultCommission
+      defaultCommission,
+      defaultCommissionFixed
     )
 
     return settings
@@ -226,6 +247,7 @@ export async function getCmsLegalSettings(): Promise<CmsLegalSettings> {
     return {
       ...DEFAULT_CMS_LEGAL_SETTINGS,
       default_commission_percentage: 20,
+      default_commission_fixed_cop: 0,
       author_percentage: 80,
     }
   } finally {
@@ -246,6 +268,15 @@ export async function saveCmsLegalSettings(payload: Partial<CmsLegalSettings>): 
         ON CONFLICT (key) DO UPDATE
         SET value = EXCLUDED.value, updated_at = NOW();
       `, [String(payload.default_commission_percentage)])
+    }
+
+    if (typeof payload.default_commission_fixed_cop === "number") {
+      await client.query(`
+        INSERT INTO platform_settings (key, value, updated_at)
+        VALUES ('default_commission_fixed_cop', $1, NOW())
+        ON CONFLICT (key) DO UPDATE
+        SET value = EXCLUDED.value, updated_at = NOW();
+      `, [String(payload.default_commission_fixed_cop)])
     }
 
     const current = await getCmsLegalSettings()

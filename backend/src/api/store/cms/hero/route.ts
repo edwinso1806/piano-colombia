@@ -23,12 +23,12 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 
     const hero = {
       hero_title: rawHero?.title_part1 || rawHero?.hero_title || "La tradición del piano colombiano y latinoamericano en tus manos.",
-      hero_subtitle: rawHero?.description || rawHero?.hero_subtitle || "Un proyecto cultural con enfoque musical riguroso en pro del rescate, edición filológica y difusión de obras patrimoniales y contemporáneas para teclado.",
+      hero_subtitle: (rawHero?.description || rawHero?.hero_subtitle || "Un proyecto cultural con enfoque musical riguroso en pro del rescate, edición filológica y difusión de obras patrimoniales y contemporáneas para teclado.").replace(/\s*urtext\b/gi, ""),
       btn1_text: rawHero?.button1_text || rawHero?.btn1_text || "Explorar Partituras",
       btn1_url: rawHero?.button1_url || rawHero?.btn1_url || "/tienda",
       btn2_text: rawHero?.button2_text || rawHero?.btn2_text || "Conocer Compositores",
       btn2_url: rawHero?.button2_url || rawHero?.btn2_url || "/compositores",
-      footer_notice: rawHero?.urtext_badge_text || rawHero?.footer_notice || "Edición revisada con digitaciones de concierto y notas históricas bilingües (ES/EN).",
+      footer_notice: (rawHero?.urtext_badge_text || rawHero?.footer_notice || "Edición revisada con digitaciones de concierto y notas históricas bilingües (ES/EN).").replace(/&\s*urtext/gi, "Y DIGITAL").replace(/\s*urtext\b/gi, ""),
       
       featured_genre: rawHero?.featured_genre || "PASILLO LÍRICO",
       featured_title: rawHero?.featured_title || "Malvaloca",
@@ -37,7 +37,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       featured_ismn: rawHero?.featured_ismn || "ISMN 979-0-901314-18-2",
       featured_audio_sample: rawHero?.featured_audio_sample || "Pasillo No. 1 — L. A. Calvo",
       featured_audio_url: rawHero?.featured_audio_url || "",
-      featured_badge_text: rawHero?.featured_badge_text || "GRABADO URTEXT 100% Alta Resolución",
+      featured_badge_text: (rawHero?.featured_badge_text || "EDICIÓN DIGITAL 100% Alta Resolución").replace(/grabado\s+urtext/gi, "EDICIÓN DIGITAL").replace(/urtext/gi, "Digital"),
       featured_link_url: rawHero?.featured_link_url || "/partitura/malvaloca",
       is_active: true,
     }
@@ -85,7 +85,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       button1_url: body.button1_url || body.btn1_url || "/tienda",
       button2_text: body.button2_text || body.btn2_text || "Portal Compositores",
       button2_url: body.button2_url || body.btn2_url || "/compositores",
-      urtext_badge_text: body.urtext_badge_text || body.footer_notice || "EDICIÓN CRÍTICA & URTEXT COLOMBIANA",
+      urtext_badge_text: body.urtext_badge_text || body.footer_notice || "EDICIÓN DIGITAL COLOMBIANA",
       featured_score_slug: body.featured_link_url?.replace("/partitura/", "") || "score_1",
       is_active: true,
     }

@@ -26,7 +26,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     // 1. Obtener compositor
     const composerQuery = `
       SELECT 
-        c.id, c.first_name, c.last_name, c.artistic_name, c.email, c.commission_percentage,
+        c.id, c.first_name, c.last_name, c.artistic_name, c.email, c.commission_percentage, c.commission_fixed_cop,
         b.bank_name, b.account_type, b.account_number, b.holder_name, b.document_number, b.document_type
       FROM composer c
       LEFT JOIN composer_bank_account b ON b.composer_id = c.id
@@ -45,14 +45,27 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 
     const composer = compRes.rows[0]
 
-    // 2. Comisión de plataforma
+    // 2. Comisión de plataforma (% y valor fijo en COP)
     const settingRes = await client.query(
-      "SELECT value FROM platform_settings WHERE key = 'default_commission_percentage' LIMIT 1;"
+      "SELECT key, value FROM platform_settings WHERE key IN ('default_commission_percentage', 'default_commission_fixed_cop');"
     )
-    const defaultCommission = settingRes.rows.length > 0 ? Number(settingRes.rows[0].value) : 15
+    const settingsMap = new Map<string, string>()
+    settingRes.rows.forEach((r: any) => settingsMap.set(r.key, r.value))
+
+    const defaultCommission = settingsMap.has("default_commission_percentage") && settingsMap.get("default_commission_percentage")
+      ? Number(settingsMap.get("default_commission_percentage"))
+      : 20
+    const defaultFixedCOP = settingsMap.has("default_commission_fixed_cop") && settingsMap.get("default_commission_fixed_cop")
+      ? Number(settingsMap.get("default_commission_fixed_cop"))
+      : 0
+
     const commissionPercentage = composer.commission_percentage !== null
       ? Number(composer.commission_percentage)
       : defaultCommission
+    const commissionFixedCOP = composer.commission_fixed_cop !== null && composer.commission_fixed_cop !== undefined
+      ? Number(composer.commission_fixed_cop)
+      : defaultFixedCOP
+
     const composerParticipationPercentage = 100 - commissionPercentage
 
     // 3. Historial de dispersiones realizadas a este compositor desde payout_item
@@ -116,8 +129,10 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 
     const salesHistory = salesRes.rows.map((row: any) => {
       const grossPrice = Number(row.price_cop) || 0
-      const platformFee = Math.round(grossPrice * (commissionPercentage / 100))
-      const netRoyalty = grossPrice - platformFee
+      // Fórmula dinámica solicitada: (% sobre precio) + (valor fijo por descarga)
+      const rawFee = Math.round(grossPrice * (commissionPercentage / 100)) + commissionFixedCOP
+      const platformFee = Math.min(grossPrice, Math.max(0, rawFee))
+      const netRoyalty = Math.max(0, grossPrice - platformFee)
 
       totalGrossSalesCOP += grossPrice
       totalNetRoyaltiesCOP += netRoyalty
@@ -132,7 +147,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
         id: row.download_id,
         orderId: row.order_id,
         scoreTitle: row.score_title,
-        buyerName: row.buyer_name || "Cliente Urtext",
+        buyerName: row.buyer_name || "Cliente Piano Colombia",
         buyerEmail: row.buyer_email,
         wompiTransactionId: row.wompi_transaction_id,
         createdAt: row.created_at,
@@ -158,6 +173,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
         name: composer.artistic_name || `${composer.first_name || ""} ${composer.last_name || ""}`.trim(),
         email: composer.email,
         commissionPercentage,
+        commissionFixedCOP,
         composerParticipationPercentage,
         bankAccount: {
           bankName: composer.bank_name || null,

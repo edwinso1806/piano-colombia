@@ -5,7 +5,16 @@ import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useAlert } from "@/context/AlertContext";
-import { getComposerProfileApi, updateComposerProfileApi, uploadFileApi, resolveMediaUrl } from "@/lib/api-client";
+import { 
+  getComposerProfileApi, 
+  updateComposerProfileApi, 
+  uploadFileApi, 
+  resolveMediaUrl,
+  getCmsLegalsApi,
+  CmsLegalSettings,
+  CmsLegalDocument,
+  DEFAULT_CMS_LEGAL_SETTINGS,
+} from "@/lib/api-client";
 
 export default function CompositorPerfilPage() {
   const { composer, loginComposer } = useAuth();
@@ -26,11 +35,18 @@ export default function CompositorPerfilPage() {
   const [phone, setPhone] = useState("");
   const [region, setRegion] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
+  const [birthDate, setBirthDate] = useState("");
+  const [deathDate, setDeathDate] = useState("");
   const [bioEs, setBioEs] = useState("");
   const [bioEn, setBioEn] = useState("");
   const [status, setStatus] = useState<string>("DRAFT");
   const [rejectionReason, setRejectionReason] = useState<string | null>(null);
   const [approvalAttempts, setApprovalAttempts] = useState<number>(0);
+  const [agreeTerms, setAgreeTerms] = useState(false);
+
+  // Páginas y Textos Legales desde CMS
+  const [cmsLegals, setCmsLegals] = useState<CmsLegalSettings>(DEFAULT_CMS_LEGAL_SETTINGS);
+  const [legalModalDoc, setLegalModalDoc] = useState<CmsLegalDocument | null>(null);
 
   // Bank Account States
   const [bankName, setBankName] = useState("Bancolombia");
@@ -58,11 +74,16 @@ export default function CompositorPerfilPage() {
           setPhone(data.phone || "");
           setRegion(data.region || "");
           setPhotoUrl(data.photo_url || "");
+          setBirthDate(data.birth_date || "");
+          setDeathDate(data.death_date || "");
           setBioEs(data.bio_es || "");
           setBioEn(data.bio_en || "");
           setStatus(data.status || "DRAFT");
           setRejectionReason(data.rejection_reason || null);
           setApprovalAttempts(data.approval_attempts !== undefined ? Number(data.approval_attempts) : 0);
+          if (data.terms_accepted === true || data.has_accepted_terms === true) {
+            setAgreeTerms(true);
+          }
 
           if (data.bank_account) {
             setBankName(data.bank_account.bank_name || "Bancolombia");
@@ -97,6 +118,15 @@ export default function CompositorPerfilPage() {
   useEffect(() => {
     setActiveTab(language);
   }, [language]);
+
+  // Cargar términos y condiciones oficiales configurados en CMS
+  useEffect(() => {
+    getCmsLegalsApi()
+      .then((data) => {
+        if (data && data.composer_terms) setCmsLegals(data);
+      })
+      .catch(() => {});
+  }, []);
 
   // Manejar subida de foto a Cloudflare R2
   const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -282,8 +312,11 @@ export default function CompositorPerfilPage() {
         artistic_name: artisticName.trim() || `${firstName.trim()} ${lastName.trim()}`,
         phone: phone.trim(),
         region: region.trim(),
-        bio_es: bioEs.trim(),
-        bio_en: bioEn.trim(),
+        bio_es: bioEs.trim().slice(0, 300),
+        bio_en: bioEn.trim().slice(0, 300),
+        birth_date: birthDate.trim() || null,
+        death_date: deathDate.trim() || null,
+        terms_accepted: agreeTerms,
         photo_url: photoUrl.trim(),
         submit_for_review: submitForReview,
         bank_account: {
@@ -312,6 +345,8 @@ export default function CompositorPerfilPage() {
           photo_url: res.composer.photo_url,
           bio_es: res.composer.bio_es,
           bio_en: res.composer.bio_en,
+          birth_date: res.composer.birth_date,
+          death_date: res.composer.death_date,
         });
         if (res.composer.status) {
           setStatus(res.composer.status);
@@ -359,6 +394,17 @@ export default function CompositorPerfilPage() {
 
   const handleSaveProfile = (submitForReview = false) => {
     if (submitForReview) {
+      if (!agreeTerms) {
+        showAlert({
+          type: "warning",
+          title: language === "en" ? "Authorization Required" : "Autorización Requerida",
+          message: language === "en"
+            ? "You must accept the Terms and Conditions for Composers before submitting your profile for review. Submission cannot proceed without authorization."
+            : "Debes marcar la casilla de 'Acepto términos y condiciones' antes de mandar tu perfil a revisión. No se permite continuar hasta otorgar la autorización.",
+          duration: 6000,
+        });
+        return;
+      }
       if (!bioEs.trim()) {
         showAlert({
           type: "warning",
@@ -366,6 +412,16 @@ export default function CompositorPerfilPage() {
           message: language === "en"
             ? "Please write your biography in Spanish before submitting for review."
             : "Por favor redacta tu biografía en español antes de enviar a revisión.",
+        });
+        return;
+      }
+      if (bioEs.trim().length > 300) {
+        showAlert({
+          type: "warning",
+          title: language === "en" ? "Biography Limit Exceeded" : "Biografía Demasiado Extensa",
+          message: language === "en"
+            ? "The biography in Spanish must not exceed 300 characters approx."
+            : "La biografía en español no debe superar los 300 caracteres aproximados.",
         });
         return;
       }
@@ -634,15 +690,22 @@ export default function CompositorPerfilPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-[#111C2D] mb-1.5 font-montserrat">{t("profile.artistic_name", "Nombre Artístico / Seudónimo *")}</label>
+                    <label className="block text-xs font-bold text-[#111C2D] mb-1.5 font-montserrat">
+                      {t("profile.artistic_name", "Nombre Artístico / Seudónimo (como aparecerá en la tienda) *")}
+                    </label>
                     <input
                       type="text"
                       required
                       value={artisticName}
                       onChange={(e) => setArtisticName(e.target.value)}
-                      placeholder="Ej: El Cacique de la Junta"
+                      placeholder={language === "en" ? "e.g.: Maestro Adolfo Mejía" : "Ej: Maestro Adolfo Mejía"}
                       className="w-full bg-[#F0F3FF] border border-black/5 rounded-xl px-4 py-3 text-xs text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
                     />
+                    <p className="text-[11px] text-[#4C4546] mt-1 font-medium">
+                      {language === "en" 
+                        ? "Clarification: Official public name that will appear on your score covers and in the store."
+                        : "Claridad: Nombre oficial con el que figurarás en las portadas de tus partituras y en la tienda."}
+                    </p>
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-[#111C2D] mb-1.5 font-montserrat">{t("profile.phone", "Teléfono de Contacto *")}</label>
@@ -671,15 +734,75 @@ export default function CompositorPerfilPage() {
             </div>
           </div>
 
-          {/* Card 2: Biografía Bilingüe (Español & Inglés) */}
+          {/* Card 2: Biografía & Fechas de Autor */}
           <div className="bg-white p-6 lg:p-8 rounded-2xl border border-black/5 shadow-[0_10px_30px_rgba(0,0,0,0.04)] space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-black/5 pb-3">
+            <div className="border-b border-black/5 pb-3">
+              <h2 className="text-lg font-black font-montserrat text-[#111C2D] flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#0071BC]">history_edu</span>
+                {t("profile.section_2_title", "2. Datos Biográficos & Reseña de Autor")}
+              </h2>
+              <p className="text-[11px] text-[#4C4546] mt-0.5">{t("profile.section_2_subtitle", "Visible para el público y compradores en el catálogo internacional.")}</p>
+            </div>
+
+            {/* Fechas de Nacimiento y Defunción (Antes de la Biografía) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pb-5 border-b border-black/5">
               <div>
-                <h2 className="text-lg font-black font-montserrat text-[#111C2D] flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[#0071BC]">history_edu</span>
-                  {t("profile.section_2_title", "2. Redacción Biográfica de Autor")}
-                </h2>
-                <p className="text-[11px] text-[#4C4546] mt-0.5">{t("profile.section_2_subtitle", "Visible para el público y compradores en el catálogo internacional.")}</p>
+                <label className="block text-xs font-bold text-[#111C2D] mb-1.5 font-montserrat flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-sm text-[#0071BC]">calendar_today</span>
+                  <span>{t("profile.birth_date", "Fecha de Nacimiento")}</span>
+                </label>
+                <input
+                  type="date"
+                  value={birthDate}
+                  max={new Date().toISOString().split("T")[0]}
+                  onChange={(e) => setBirthDate(e.target.value)}
+                  className="w-full bg-[#F0F3FF] border border-black/5 rounded-xl px-4 py-2.5 text-xs text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC] transition"
+                />
+                <p className="text-[11px] text-[#4C4546] mt-1 font-medium">
+                  {language === "en" ? "Official birth date of the composer" : "Fecha oficial de nacimiento del compositor"}
+                </p>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-bold text-[#111C2D] font-montserrat flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-sm text-slate-500">hourglass_bottom</span>
+                    <span>{t("profile.death_date", "Fecha de Defunción")}</span>
+                  </label>
+                  {deathDate && (
+                    <button
+                      type="button"
+                      onClick={() => setDeathDate("")}
+                      className="text-[10px] font-bold text-[#0071BC] hover:underline cursor-pointer"
+                    >
+                      {language === "en" ? "Clear (Living author)" : "Limpiar (Autor en vida)"}
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="date"
+                  value={deathDate}
+                  max={new Date().toISOString().split("T")[0]}
+                  onChange={(e) => setDeathDate(e.target.value)}
+                  className="w-full bg-[#F0F3FF] border border-black/5 rounded-xl px-4 py-2.5 text-xs text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC] transition"
+                />
+                <p className="text-[11px] text-[#4C4546] mt-1 font-medium">
+                  {language === "en" 
+                    ? "Optional: Leave empty if composer is living / contemporary" 
+                    : "Opcional: Dejar en blanco si el compositor está con vida / contemporáneo"}
+                </p>
+              </div>
+            </div>
+
+            {/* Selector de Idioma de Biografía */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
+              <div>
+                <h3 className="text-sm font-bold font-montserrat text-[#111C2D]">
+                  {language === "en" ? "Biographical Summary (approx. 300 characters)" : "Biografía Resumida (aprox. 300 caracteres)"}
+                </h3>
+                <p className="text-[11px] text-[#4C4546]">
+                  {language === "en" ? "Short profile description for store and sheet music listings" : "Descripción breve para la ficha en tienda y catálogo"}
+                </p>
               </div>
 
               {/* Switch de Idiomas */}
@@ -716,21 +839,21 @@ export default function CompositorPerfilPage() {
                     <span>{t("profile.bio_es_label", "Biografía en Español")}</span> <span className="text-[#C1272D]">*</span>
                   </label>
                   <span className={`text-[11px] font-bold font-montserrat px-2 py-0.5 rounded-md transition ${
-                    bioEs.length >= 1500
+                    bioEs.length >= 300
                       ? "text-red-700 bg-red-50 border border-red-200"
-                      : bioEs.length > 1200
+                      : bioEs.length > 250
                       ? "text-amber-700 bg-amber-50 border border-amber-200"
                       : "text-[#4C4546] bg-[#F0F3FF]"
                   }`}>
-                    {bioEs.length} / 1500 {t("profile.characters", "caracteres")}
+                    {bioEs.length} / 300 {t("profile.characters", "caracteres")}
                   </span>
                 </div>
                 <textarea
-                  rows={6}
-                  maxLength={1500}
+                  rows={4}
+                  maxLength={300}
                   value={bioEs}
-                  onChange={(e) => setBioEs(e.target.value.slice(0, 1500))}
-                  placeholder="Describe tu formación musical, trayectoria artística, obras principales, influencias y estilo de composición..."
+                  onChange={(e) => setBioEs(e.target.value.slice(0, 300))}
+                  placeholder="Describe de forma concisa tu trayectoria musical, estilo compositivo y formación principal (máximo 300 caracteres aprox)..."
                   className="w-full p-4 rounded-xl bg-[#F0F3FF]/50 border border-black/5 text-xs text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC] transition-all resize-none shadow-2xs leading-relaxed"
                 />
               </div>
@@ -741,21 +864,21 @@ export default function CompositorPerfilPage() {
                     <span>{t("profile.bio_en_label", "Biografía en Inglés (Conservatorios & Academias)")}</span> <span className="text-[#0071BC]">*</span>
                   </label>
                   <span className={`text-[11px] font-bold font-montserrat px-2 py-0.5 rounded-md transition ${
-                    bioEn.length >= 1500
+                    bioEn.length >= 300
                       ? "text-red-700 bg-red-50 border border-red-200"
-                      : bioEn.length > 1200
+                      : bioEn.length > 250
                       ? "text-amber-700 bg-amber-50 border border-amber-200"
                       : "text-[#4C4546] bg-[#F0F3FF]"
                   }`}>
-                    {bioEn.length} / 1500 {t("profile.characters", "characters")}
+                    {bioEn.length} / 300 {t("profile.characters", "characters")}
                   </span>
                 </div>
                 <textarea
-                  rows={6}
-                  maxLength={1500}
+                  rows={4}
+                  maxLength={300}
                   value={bioEn}
-                  onChange={(e) => setBioEn(e.target.value.slice(0, 1500))}
-                  placeholder="Provide an English summary of your musical background, catalogue, and piano repertoire..."
+                  onChange={(e) => setBioEn(e.target.value.slice(0, 300))}
+                  placeholder="Provide a concise summary of your musical background, style, and repertoire (approx 300 characters max)..."
                   className="w-full p-4 rounded-xl bg-[#F0F3FF]/50 border border-black/5 text-xs text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC] transition-all resize-none shadow-2xs leading-relaxed"
                 />
               </div>
@@ -855,6 +978,73 @@ export default function CompositorPerfilPage() {
                   className="w-full bg-[#F0F3FF] border border-black/5 rounded-xl px-4 py-2.5 text-xs text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
                 />
               </div>
+            </div>
+          </div>
+
+          {/* Card 4: Autorización y Términos y Condiciones para Compositores */}
+          <div className="bg-white p-6 lg:p-8 rounded-2xl border border-black/5 shadow-xs space-y-4">
+            <h2 className="text-lg font-black font-montserrat text-[#111C2D] border-b border-black/5 pb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#0071BC]">gavel</span>
+                <span>{language === "en" ? "4. Terms & Conditions and Distribution Authorization" : "4. Términos y Condiciones y Autorización Editorial"}</span>
+              </div>
+              <span className="text-[11px] font-bold text-red-600 uppercase tracking-wider font-montserrat">
+                {language === "en" ? "* Mandatory to submit" : "* Requisito Obligatorio"}
+              </span>
+            </h2>
+
+            <div className={`p-5 rounded-2xl border transition-all ${
+              agreeTerms 
+                ? "bg-emerald-50/70 border-emerald-300 text-emerald-950 shadow-2xs" 
+                : "bg-[#FFF9ED] border-[#FBB03B]/70 text-amber-950 shadow-2xs"
+            }`}>
+              <label className="flex items-start gap-3.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={agreeTerms}
+                  onChange={(e) => setAgreeTerms(e.target.checked)}
+                  className="mt-1 w-5 h-5 rounded border-gray-300 text-[#0071BC] focus:ring-[#0071BC] cursor-pointer shrink-0"
+                />
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-black font-montserrat text-xs sm:text-sm text-[#111C2D]">
+                      {language === "en"
+                        ? "I accept the Terms and Conditions for Composers & Digital Distribution License"
+                        : "Acepto los Términos y Condiciones para Compositores y la Licencia de Distribución Digital"}
+                    </span>
+                    <span className="text-red-600 font-black text-sm">*</span>
+                    {agreeTerms ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-200/80 px-2.5 py-0.5 rounded-full border border-emerald-300">
+                        <span className="material-symbols-outlined text-xs">verified</span>
+                        {language === "en" ? "Authorized" : "Autorizado"}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-200/80 px-2.5 py-0.5 rounded-full border border-amber-300">
+                        <span className="material-symbols-outlined text-xs">pending</span>
+                        {language === "en" ? "Authorization Pending" : "Pendiente de Autorizar"}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#4C4546] leading-relaxed font-normal">
+                    {language === "en"
+                      ? "You must explicitly authorize these terms before sending your profile to review. Piano Colombia will verify your identity, biographical dossier, and banking data according to Colombian Law 23 of 1982."
+                      : "Debes autorizar expresamente estos términos antes de crear tu perfil y mandarlo a revisión. Piano Colombia validará tu identidad, dossier biográfico y cuenta bancaria de conformidad con la Ley 23 de 1982 y normativas de derechos de autor."}
+                    {" "}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setLegalModalDoc(cmsLegals.composer_terms);
+                      }}
+                      className="text-[#0071BC] font-bold hover:underline inline-flex items-center gap-0.5 cursor-pointer ml-1 font-montserrat"
+                    >
+                      <span>{language === "en" ? "Read full Terms & Conditions" : "Leer Términos y Condiciones completos"}</span>
+                      <span className="material-symbols-outlined text-xs">open_in_new</span>
+                    </button>
+                  </p>
+                </div>
+              </label>
             </div>
           </div>
 
@@ -975,6 +1165,58 @@ export default function CompositorPerfilPage() {
               >
                 <span className="material-symbols-outlined text-base">send</span>
                 <span>{t("profile.confirm_modal_submit", "Sí, inactivar y enviar")}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Lectura de Términos Legales */}
+      {legalModalDoc && (
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl border border-black/10 overflow-hidden">
+            {/* Modal Header */}
+            <div className="p-6 border-b border-black/5 flex items-center justify-between bg-[#F0F3FF]/70">
+              <div className="space-y-0.5">
+                <span className="text-[10px] font-bold font-montserrat text-[#0071BC] uppercase tracking-wider">
+                  {language === "en" ? "Legal Agreement • Piano Colombia" : "Acuerdo Editorial • Piano Colombia"}
+                </span>
+                <h3 className="text-base sm:text-lg font-black font-montserrat text-[#111C2D]">
+                  {language === "en" ? legalModalDoc.title_en : legalModalDoc.title_es}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLegalModalDoc(null)}
+                className="w-9 h-9 rounded-full bg-white hover:bg-black/5 text-[#111C2D] flex items-center justify-center transition border border-black/10 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-lg">close</span>
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 overflow-y-auto space-y-4 text-xs sm:text-sm text-[#4C4546] leading-relaxed whitespace-pre-line font-normal">
+              {language === "en" ? legalModalDoc.content_en : legalModalDoc.content_es}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 border-t border-black/5 flex justify-end bg-slate-50">
+              <button
+                type="button"
+                onClick={() => {
+                  setLegalModalDoc(null);
+                  setAgreeTerms(true);
+                }}
+                className="px-6 py-2.5 bg-[#0071BC] hover:bg-[#005c99] text-white font-bold text-xs uppercase tracking-wider rounded-xl transition font-montserrat cursor-pointer mr-2"
+              >
+                {language === "en" ? "Acknowledge & Accept Terms" : "Entendido y Aceptar Términos"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegalModalDoc(null)}
+                className="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 text-[#111C2D] font-bold text-xs uppercase tracking-wider rounded-xl transition font-montserrat cursor-pointer"
+              >
+                {language === "en" ? "Close" : "Cerrar"}
               </button>
             </div>
           </div>

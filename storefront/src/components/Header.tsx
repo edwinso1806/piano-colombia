@@ -68,7 +68,7 @@ export default function Header({ activePage }: HeaderProps) {
                 PIANO COLOMBIA
               </span>
               <span className="text-[9px] font-extrabold text-[#4C4546] uppercase tracking-wider font-montserrat mt-0.5 hidden sm:block whitespace-nowrap">
-                Archivo & Partituras
+                {t("auth.brand_sub", "Archivo & Partituras")}
               </span>
             </div>
           </Link>
@@ -236,7 +236,7 @@ export default function Header({ activePage }: HeaderProps) {
                 PIANO COLOMBIA
               </span>
               <span className="text-[9px] font-extrabold text-[#4C4546] uppercase tracking-wider font-montserrat block mt-0.5">
-                {t("nav.digital_archive", "Archivo Digital Urtext")}
+                {t("nav.digital_archive", "Archivo Digital")}
               </span>
             </div>
           </div>
@@ -379,7 +379,7 @@ export default function Header({ activePage }: HeaderProps) {
               {composer ? (
                 <span className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30 uppercase flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  Sesión Activa
+                  {t("nav.active_session", "Sesión Activa")}
                 </span>
               ) : (
                 <span className="text-[9px] px-2 py-0.5 rounded-full bg-[#FBB03B]/20 text-[#FBB03B] font-bold border border-[#FBB03B]/30 uppercase">
@@ -391,8 +391,8 @@ export default function Header({ activePage }: HeaderProps) {
             <p className="text-[11px] text-slate-300 leading-relaxed font-normal">
               {composer
                 ? (composer.status === "APPROVED"
-                    ? "Tu cuenta de compositor está verificada y activa. Ingresa a tu panel para publicar obras y gestionar liquidaciones."
-                    : "Tu cuenta de compositor está en revisión. Ingresa a tu perfil para verificar o actualizar tus datos.")
+                    ? t("nav.composer_approved_msg", "Tu cuenta de compositor está verificada y activa. Ingresa a tu panel para publicar obras y gestionar liquidaciones.")
+                    : t("nav.composer_pending_msg", "Tu cuenta de compositor está en revisión. Ingresa a tu perfil para verificar o actualizar tus datos."))
                 : t("auth.composer_subtitle", "Publica tus partituras, gestiona derechos de autor y recibe pagos de regalías directo a tu banco.")}
             </p>
 
@@ -403,7 +403,7 @@ export default function Header({ activePage }: HeaderProps) {
                   onClick={() => setIsMobileMenuOpen(false)}
                   className="py-2.5 bg-[#FBB03B] hover:bg-[#e09b2d] text-[#111C2D] text-[11px] font-extrabold uppercase tracking-wider rounded-xl transition text-center shadow-xs block"
                 >
-                  Mi Panel
+                  {t("nav.my_panel", "Mi Panel")}
                 </Link>
                 <button
                   type="button"
@@ -413,7 +413,7 @@ export default function Header({ activePage }: HeaderProps) {
                   }}
                   className="py-2.5 bg-red-500/20 hover:bg-red-500/30 text-red-200 border border-red-500/30 text-[11px] font-bold uppercase tracking-wider rounded-xl transition text-center block cursor-pointer"
                 >
-                  Cerrar Sesión
+                  {t("nav.logout", "Cerrar Sesión")}
                 </button>
               </div>
             ) : (
@@ -445,7 +445,7 @@ export default function Header({ activePage }: HeaderProps) {
               <LanguageSwitcher mode="pill" />
             </div>
             <div className="text-center pt-1 text-[10px] text-[#4C4546]">
-              Soporte: <strong className="text-[#0071BC]">soporte@pianocolombia.com</strong>
+              {t("nav.support", "Soporte")}: <strong className="text-[#0071BC]">soporte@pianocolombia.com</strong>
             </div>
           </div>
         </div>

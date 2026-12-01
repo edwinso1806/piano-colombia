@@ -20,6 +20,9 @@ export const Composer = model.define("composer", {
   bio_en: model.text().nullable(),
   region: model.text().nullable(),
   era: model.text().nullable(),
+  birth_date: model.text().nullable(),
+  death_date: model.text().nullable(),
+  terms_accepted: model.boolean().default(false),
   photo_url: model.text().nullable(),
   status: model.enum(Object.values(ComposerStatus)).default(ComposerStatus.DRAFT),
   rejection_reason: model.text().nullable(),
@@ -32,6 +35,7 @@ export const Composer = model.define("composer", {
   salt: model.text().nullable(),
   is_featured: model.boolean().default(false),
   commission_percentage: model.number().nullable(), // Porcentaje personalizado (ej: 15 para 15%). Si es null, aplica el general.
+  commission_fixed_cop: model.number().nullable(), // Valor fijo en COP por partitura vendida (ej: 2000). Si es null, aplica el general.
   preferred_language: model.text().default("es"),
   bank_account: model.hasOne(() => ComposerBankAccount, {
     mappedBy: "composer",

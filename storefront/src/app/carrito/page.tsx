@@ -122,7 +122,7 @@ export default function CarritoPage() {
               <p className="text-xs text-[#4C4546] mt-2 leading-relaxed">
                 {t(
                   "cart.empty_desc",
-                  "Aún no has agregado partituras a tu carrito. Explora nuestro archivo digital urtext del patrimonio pianístico colombiano."
+                  "Aún no has agregado partituras a tu carrito. Explora nuestro archivo digital del patrimonio pianístico colombiano."
                 )}
               </p>
             </div>
@@ -167,7 +167,7 @@ export default function CarritoPage() {
                       </p>
                       <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1">
                         <span className="material-symbols-outlined text-xs">verified</span>
-                        {t("cart.legal_stamp_notice", "Estampa legal nominativa + Licencia Urtext")}
+                        {t("cart.legal_stamp_notice", "Estampa legal nominativa + Licencia Digital")}
                       </p>
                     </div>
                   </div>

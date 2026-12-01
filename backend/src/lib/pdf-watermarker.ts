@@ -119,7 +119,7 @@ async function createDemoUrtextDoc(options: WatermarkOptions): Promise<PDFDocume
     color: rgb(0, 0.44, 0.74),
   })
 
-  page.drawText("Edición Crítica y Urtext Oficial — Piano Colombia", {
+  page.drawText("Edición Digital Oficial — Piano Colombia", {
     x: 50,
     y: 735,
     size: 10,

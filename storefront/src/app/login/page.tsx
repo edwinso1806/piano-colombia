@@ -662,7 +662,7 @@ function CustomerLoginForm() {
               ? (isEn ? "Enter the 6-digit OTP code sent to your inbox to verify your email." : "Ingresa el código OTP de 6 dígitos que enviamos a tu bandeja para validar tu correo.")
               : mode === "login"
               ? (isEn ? "Enter your registered credentials to manage your scores and official downloads." : "Ingresa tus credenciales registradas para gestionar tus partituras y descargas oficiales.")
-              : (isEn ? "Sign up with email or Google to download official authorized Urtext editions." : "Regístrate con tu correo o Google para descargar ediciones digitales Urtext autorizadas.")}
+              : (isEn ? "Sign up with email or Google to download official authorized digital editions." : "Regístrate con tu correo o Google para descargar ediciones digitales autorizadas.")}
           </p>
         </div>
 

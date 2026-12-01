@@ -24,7 +24,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const { reason } = (req.body as { reason?: string }) || {}
   const rejectionNotes =
     reason?.trim() ||
-    "La partitura no cumple con los estándares editoriales urtext requeridos o requiere ajustes en la edición."
+    "La partitura no cumple con los estándares editoriales requeridos o requiere ajustes en la edición."
 
   let existingScore: any = null
   let composerData: any = null

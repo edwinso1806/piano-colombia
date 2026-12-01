@@ -16,12 +16,12 @@ export default async function seedPianoData({ container }: ExecArgs) {
     await cmsService.createHeroContents({
       title_part1: "EL ARCHIVO DIGITAL DEL",
       title_part2_highlight: "PIANO COLOMBIANO",
-      description: "Colección exclusiva de partituras urtext, transcripciones y obras contemporáneas con protección anticopia y regalías directas a los maestros autores.",
+      description: "Colección exclusiva de partituras digitales, transcripciones y obras contemporáneas con protección anticopia y regalías directas a los maestros autores.",
       button1_text: "Explorar Catálogo",
       button1_url: "/tienda",
       button2_text: "Portal Compositores",
       button2_url: "/compositor/registro",
-      urtext_badge_text: "EDICIÓN CRÍTICA & URTEXT COLOMBIANA",
+      urtext_badge_text: "EDICIÓN DIGITAL COLOMBIANA",
       featured_score_slug: "pasillo-colombiano-no-1",
       is_active: true,
     })

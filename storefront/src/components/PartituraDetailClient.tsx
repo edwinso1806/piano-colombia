@@ -25,6 +25,7 @@ interface PartituraDetailClientProps {
     description?: string;
     description_es?: string;
     description_en?: string;
+    instrumentation?: string;
     tonality?: string;
     pages_count?: number;
     audio_sample_url?: string;
@@ -105,6 +106,64 @@ function formatDifficulty(diff?: string, isEn?: boolean): string {
   return formatted;
 }
 
+function getAudioEmbedInfo(rawUrl?: string) {
+  if (!rawUrl || typeof rawUrl !== "string") return null;
+  const url = rawUrl.trim();
+  if (!url) return null;
+
+  // 1. YouTube (videos normales, shorts, enlaces acortados)
+  const ytMatch = url.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|shorts\/))([\w-]{11})/i);
+  if (ytMatch) {
+    return {
+      type: "youtube" as const,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${ytMatch[1]}?autoplay=0&rel=0`,
+      originalUrl: url,
+    };
+  }
+
+  // 2. Spotify (tracks, albums, playlists, episodes, con o sin prefijo internacional)
+  if (url.includes("spotify.com")) {
+    try {
+      const parsed = new URL(url);
+      let pathname = parsed.pathname.replace(/^\/intl-[a-z]{2}\//i, "/");
+      if (!pathname.startsWith("/embed/")) {
+        pathname = `/embed${pathname.startsWith("/") ? "" : "/"}${pathname}`;
+      }
+      return {
+        type: "spotify" as const,
+        embedUrl: `https://open.spotify.com${pathname}`,
+        originalUrl: url,
+      };
+    } catch {
+      // fallback si la URL no es parseable
+    }
+  }
+
+  // 3. SoundCloud
+  if (url.includes("soundcloud.com") || url.includes("snd.sc")) {
+    return {
+      type: "soundcloud" as const,
+      embedUrl: `https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&color=%230071bc&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&visual=false`,
+      originalUrl: url,
+    };
+  }
+
+  // 4. Audio directo (mp3, wav, ogg, archivo local /media?, Cloudflare R2)
+  const isDirectAudio = 
+    url.match(/\.(mp3|wav|ogg|m4a|aac|flac)(\?.*)?$/i) ||
+    url.includes("/media?") || 
+    url.includes("r2.cloudflarestorage") || 
+    url.includes("blob:") || 
+    url.startsWith("data:audio") ||
+    !url.startsWith("http");
+
+  return {
+    type: isDirectAudio ? ("direct" as const) : ("other" as const),
+    embedUrl: resolveMediaUrl(url),
+    originalUrl: url,
+  };
+}
+
 export default function PartituraDetailClient({ score }: PartituraDetailClientProps) {
   const { t, language } = useLanguage();
   const isEn = language === "en";
@@ -115,6 +174,20 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
   const [isAlertActive, setIsAlertActive] = useState(false);
   const [clientTranslatedDesc, setClientTranslatedDesc] = useState<string | null>(null);
   const [failedImageIndices, setFailedImageIndices] = useState<Record<number, boolean>>({});
+
+  // Estados del reproductor de audio en la propia página
+  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const [audioDuration, setAudioDuration] = useState<number | null>(null);
+  const [audioCurrentTime, setAudioCurrentTime] = useState<number>(0);
+
+  const formatAudioTime = (sec: number) => {
+    if (isNaN(sec) || !isFinite(sec)) return "00:00";
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+  };
+
+  const audioEmbed = getAudioEmbedInfo(score.audio_sample_url);
 
   const realisticUSD = getRealisticScorePriceUSD(score.priceCOP || 45000, score.priceUSD);
 
@@ -209,16 +282,16 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
 
   const composerSlug = score.composer?.slug || score.composer?.id || "maestros";
 
-  const description = isEn
-    ? (score.description_en ||
-       clientTranslatedDesc ||
-       (score.slug && SCORE_DESCRIPTIONS_EN_FALLBACK[score.slug]) ||
-       SCORE_DESCRIPTIONS_EN_FALLBACK[score.id] ||
-       score.description ||
-       "Academic work revised and transcribed with the most rigorous Urtext edition standards for solo piano, featuring suggested fingerings and critical notes.")
-    : (score.description_es ||
-       score.description ||
-       "Obra académica revisada y transcrita con los más rigurosos estándares de edición urtext para piano solo, con digitaciones sugeridas y notas críticas.");
+  const description = (
+    isEn
+      ? score.description_en ||
+        clientTranslatedDesc ||
+        (score.slug && SCORE_DESCRIPTIONS_EN_FALLBACK[score.slug]) ||
+        SCORE_DESCRIPTIONS_EN_FALLBACK[score.id] ||
+        score.description ||
+        ""
+      : score.description_es || score.description || ""
+  ).trim();
 
   const tonalityLabel = formatTonality(score.tonality, isEn);
   const difficultyLabel = formatDifficulty(score.difficulty || score.level, isEn);
@@ -266,14 +339,30 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
           <div className="relative w-full max-w-xl mx-auto bg-[#F8F9FA] rounded-2xl overflow-hidden border border-black/10 shadow-[0_8px_30px_rgba(0,0,0,0.06)] flex flex-col justify-between">
             {previews.length > 0 && !failedImageIndices[selectedPageIndex] ? (
               <div className="relative w-full p-4 sm:p-6 bg-slate-100/50 flex items-center justify-center min-h-[380px] max-h-[600px]">
-                <img
-                  src={previews[selectedPageIndex]}
-                  alt={`${score.title} - Página ${selectedPageIndex + 1}`}
-                  className="max-h-[550px] w-auto h-auto max-w-full object-contain rounded shadow-md select-none pointer-events-none"
-                  onError={() => {
-                    setFailedImageIndices((prev) => ({ ...prev, [selectedPageIndex]: true }));
-                  }}
-                />
+                <div className="relative inline-flex items-center justify-center max-w-full">
+                  <img
+                    src={previews[selectedPageIndex]}
+                    alt={`${score.title} - ${isEn ? "Page" : "Página"} ${selectedPageIndex + 1}`}
+                    className="max-h-[550px] w-auto h-auto max-w-full object-contain rounded shadow-md select-none pointer-events-none"
+                    onError={() => {
+                      setFailedImageIndices((prev) => ({ ...prev, [selectedPageIndex]: true }));
+                    }}
+                  />
+                  {/* Sello editorial localizado sobre la zona difuminada (cubre también sellos previos en ES) */}
+                  <div className="pointer-events-none select-none absolute left-1/2 top-[72.5%] -translate-x-1/2 -translate-y-1/2 w-[84%] max-w-[360px] bg-[#111C2D] border-2 border-[#FBB03B] rounded-xl px-3 py-2 sm:py-2.5 text-center shadow-[0_6px_18px_rgba(0,0,0,0.35)] z-20">
+                    <p className="text-[9px] sm:text-[10px] font-black tracking-wide uppercase text-[#FBB03B] font-montserrat leading-tight">
+                      {isEn
+                        ? `PIANO COLOMBIA · PROTECTED EDITORIAL SAMPLE (PAGE ${selectedPageIndex + 1})`
+                        : `PIANO COLOMBIA · MUESTRA EDITORIAL PROTEGIDA (PÁG. ${selectedPageIndex + 1})`}
+                    </p>
+                    <p className="text-[8px] sm:text-[9.5px] font-semibold text-white/95 mt-0.5 leading-snug">
+                      {t(
+                        "score.protected_badge_subtitle",
+                        "Adquiere la partitura original para acceder al contenido completo y de alta resolución"
+                      )}
+                    </p>
+                  </div>
+                </div>
               </div>
             ) : (
               /* Visualizador Urtext Simulado Fallback */
@@ -281,13 +370,15 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
                 <div className="absolute inset-0 bg-white/40 backdrop-blur-[3px] pointer-events-none z-10"></div>
                 <div className="absolute inset-0 pointer-events-none z-20 flex items-center justify-center rotate-[-35deg] opacity-20">
                   <span className="text-3xl sm:text-4xl font-black tracking-widest text-[#C1272D] uppercase whitespace-nowrap font-montserrat">
-                    PIANO COLOMBIA — MUESTRA PROTEGIDA
+                    {isEn ? "PIANO COLOMBIA — PROTECTED SAMPLE" : "PIANO COLOMBIA — MUESTRA PROTEGIDA"}
                   </span>
                 </div>
                 <div className="relative z-0 opacity-40 filter blur-[1px]">
                   <div className="text-center mb-6">
                     <h3 className="text-lg font-bold font-serif tracking-widest uppercase">{score.title}</h3>
-                    <p className="text-xs font-serif italic mt-1">Para Piano Solo — {composerName}</p>
+                    <p className="text-xs font-serif italic mt-1">
+                      {isEn ? "For Piano Solo" : "Para Piano Solo"} — {composerName}
+                    </p>
                   </div>
                   <div className="space-y-4">
                     {[1, 2, 3, 4].map((p) => (
@@ -316,31 +407,222 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
             </div>
           </div>
 
-          {/* Audio Preview si existe */}
-          {score.audio_sample_url && (
-            <div className="bg-white p-4 rounded-2xl border border-black/5 shadow-2xs flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#F0F3FF] flex items-center justify-center text-[#0071BC]">
-                  <span className="material-symbols-outlined text-xl">headphones</span>
+          {/* Audio Preview Embebido en la propia página (YouTube, Spotify, SoundCloud, MP3 Nativo) */}
+          {audioEmbed && (
+            <div className="bg-white rounded-2xl border border-black/5 shadow-[0_4px_20px_rgba(0,0,0,0.03)] overflow-hidden">
+              {audioEmbed.type === "youtube" && (
+                <div className="p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-red-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <span className="material-symbols-outlined text-base">play_circle</span>
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-extrabold text-[#0071BC] uppercase tracking-wider font-montserrat block">
+                          {isEn ? "Live Audio / Video (YouTube)" : "Muestra en Vivo (YouTube)"}
+                        </span>
+                        <span className="text-xs font-bold text-[#111C2D] truncate font-montserrat block">
+                          {score.title} — {composerName}
+                        </span>
+                      </div>
+                    </div>
+                    <a
+                      href={audioEmbed.originalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] text-[#0071BC] hover:underline font-bold font-montserrat flex items-center gap-1 shrink-0"
+                    >
+                      <span>YouTube</span>
+                      <span className="material-symbols-outlined text-xs">open_in_new</span>
+                    </a>
+                  </div>
+                  <div className="relative w-full aspect-video rounded-xl overflow-hidden border border-black/10 bg-black shadow-inner">
+                    <iframe
+                      src={audioEmbed.embedUrl}
+                      title={`${score.title} - YouTube Audio Preview`}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      className="absolute inset-0 w-full h-full border-0"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <span className="text-xs font-bold font-montserrat text-[#111C2D] block">
-                    {t("score.listen_sample", "Escuchar Muestra de Audio")}
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    {isEn ? "Reference recording available" : "Grabación de referencia disponible"}
-                  </span>
+              )}
+
+              {audioEmbed.type === "spotify" && (
+                <div className="p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-[#1DB954] text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <span className="material-symbols-outlined text-base">music_note</span>
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-extrabold text-[#0071BC] uppercase tracking-wider font-montserrat block">
+                          {isEn ? "Spotify Audio Player" : "Reproductor Spotify"}
+                        </span>
+                        <span className="text-xs font-bold text-[#111C2D] truncate font-montserrat block">
+                          {score.title} — {composerName}
+                        </span>
+                      </div>
+                    </div>
+                    <a
+                      href={audioEmbed.originalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] text-[#1DB954] hover:underline font-bold font-montserrat flex items-center gap-1 shrink-0"
+                    >
+                      <span>Spotify</span>
+                      <span className="material-symbols-outlined text-xs">open_in_new</span>
+                    </a>
+                  </div>
+                  <div className="rounded-xl overflow-hidden border border-black/10 bg-slate-900 shadow-inner">
+                    <iframe
+                      src={audioEmbed.embedUrl}
+                      width="100%"
+                      height="152"
+                      frameBorder="0"
+                      allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                      loading="lazy"
+                      className="w-full rounded-xl border-0"
+                    />
+                  </div>
                 </div>
-              </div>
-              <a
-                href={resolveMediaUrl(score.audio_sample_url)}
-                target="_blank"
-                rel="noreferrer"
-                className="px-4 py-2 bg-[#0071BC] text-white text-xs font-bold rounded-xl hover:bg-[#005a96] transition flex items-center gap-1.5 font-montserrat"
-              >
-                <span>{isEn ? "Play" : "Reproducir"}</span>
-                <span className="material-symbols-outlined text-sm">open_in_new</span>
-              </a>
+              )}
+
+              {audioEmbed.type === "soundcloud" && (
+                <div className="p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-[#FF5500] text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <span className="material-symbols-outlined text-base">graphic_eq</span>
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-extrabold text-[#0071BC] uppercase tracking-wider font-montserrat block">
+                          {isEn ? "SoundCloud Audio Player" : "Reproductor SoundCloud"}
+                        </span>
+                        <span className="text-xs font-bold text-[#111C2D] truncate font-montserrat block">
+                          {score.title} — {composerName}
+                        </span>
+                      </div>
+                    </div>
+                    <a
+                      href={audioEmbed.originalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] text-[#FF5500] hover:underline font-bold font-montserrat flex items-center gap-1 shrink-0"
+                    >
+                      <span>SoundCloud</span>
+                      <span className="material-symbols-outlined text-xs">open_in_new</span>
+                    </a>
+                  </div>
+                  <div className="rounded-xl overflow-hidden border border-black/10 shadow-inner">
+                    <iframe
+                      width="100%"
+                      height="166"
+                      scrolling="no"
+                      frameBorder="no"
+                      allow="autoplay"
+                      src={audioEmbed.embedUrl}
+                      className="w-full border-0"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {audioEmbed.type === "direct" && (
+                <div className="p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const audioEl = document.getElementById("score-audio-player") as HTMLAudioElement;
+                          if (audioEl) {
+                            if (!audioEl.paused) {
+                              audioEl.pause();
+                              setIsPlayingAudio(false);
+                            } else {
+                              audioEl.play().then(() => {
+                                setIsPlayingAudio(true);
+                              }).catch((err) => {
+                                console.warn("Reproducción de audio:", err.message);
+                              });
+                            }
+                          }
+                        }}
+                        className="w-10 h-10 shrink-0 rounded-full bg-[#111C2D] text-[#FBB03B] flex items-center justify-center shadow-md hover:scale-105 active:scale-95 transition-all cursor-pointer"
+                        title={isPlayingAudio ? "Pausar" : "Reproducir"}
+                      >
+                        <span className="material-symbols-outlined text-xl">{isPlayingAudio ? "pause" : "play_arrow"}</span>
+                      </button>
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-[10px] font-extrabold text-[#0071BC] uppercase tracking-wider font-montserrat">
+                          {t("home.live_sample", "Muestra en Vivo")}
+                        </span>
+                        <span className="text-xs font-bold text-[#111C2D] truncate font-montserrat">
+                          {score.title} — {composerName}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Ecualizador de barras animado como en el Home */}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className={`h-2 w-1 bg-[#0071BC] rounded-full transition-all ${isPlayingAudio ? 'animate-pulse' : ''}`}></span>
+                      <span className={`h-4 w-1 bg-[#0071BC] rounded-full transition-all ${isPlayingAudio ? 'animate-pulse' : ''}`}></span>
+                      <span className={`h-6 w-1 bg-[#FBB03B] rounded-full transition-all ${isPlayingAudio ? 'animate-pulse' : ''}`}></span>
+                      <span className={`h-3 w-1 bg-[#C1272D] rounded-full transition-all ${isPlayingAudio ? 'animate-pulse' : ''}`}></span>
+                      <span className="text-[10px] text-[#4C4546] font-semibold ml-1 font-mono">
+                        {audioDuration ? `${formatAudioTime(audioCurrentTime)} / ${formatAudioTime(audioDuration)}` : "00:00"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Elemento de Audio Nativo HTML5 */}
+                  <audio
+                    id="score-audio-player"
+                    key={audioEmbed.embedUrl}
+                    src={audioEmbed.embedUrl}
+                    crossOrigin="anonymous"
+                    preload="metadata"
+                    onLoadedMetadata={(e) => setAudioDuration(e.currentTarget.duration)}
+                    onTimeUpdate={(e) => setAudioCurrentTime(e.currentTarget.currentTime)}
+                    onPlay={() => setIsPlayingAudio(true)}
+                    onPause={() => setIsPlayingAudio(false)}
+                    onEnded={() => {
+                      setIsPlayingAudio(false);
+                      setAudioCurrentTime(0);
+                    }}
+                    className="w-full h-8 mt-1"
+                    controls
+                  />
+                </div>
+              )}
+
+              {audioEmbed.type === "other" && (
+                <div className="p-4 sm:p-5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#F0F3FF] flex items-center justify-center text-[#0071BC] shrink-0">
+                      <span className="material-symbols-outlined text-xl">headphones</span>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-extrabold text-[#0071BC] uppercase tracking-wider font-montserrat block">
+                        {t("score.listen_sample", "Escuchar Muestra de Audio")}
+                      </span>
+                      <span className="text-xs font-bold text-[#111C2D] truncate block font-montserrat">
+                        {score.title} — {composerName}
+                      </span>
+                    </div>
+                  </div>
+                  <a
+                    href={audioEmbed.originalUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-4 py-2 bg-[#0071BC] text-white text-xs font-bold rounded-xl hover:bg-[#005a96] transition flex items-center gap-1.5 font-montserrat shrink-0 shadow-xs"
+                  >
+                    <span>{isEn ? "Open Audio" : "Abrir Audio"}</span>
+                    <span className="material-symbols-outlined text-sm">open_in_new</span>
+                  </a>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -379,11 +661,19 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
             </div>
 
             {/* Ficha Técnica */}
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3 bg-[#F0F3FF]/60 rounded-xl border border-black/5">
-                <span className="text-slate-400 block text-[10px] font-bold uppercase">{t("score.tonality", "Tonalidad")}</span>
-                <span className="font-bold text-slate-800">{tonalityLabel}</span>
-              </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+              {score.instrumentation ? (
+                <div className="p-3 bg-[#F0F3FF]/60 rounded-xl border border-black/5">
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">{isEn ? "Instrumentation" : "Instrumentación"}</span>
+                  <span className="font-bold text-slate-800">{score.instrumentation}</span>
+                </div>
+              ) : null}
+              {score.tonality ? (
+                <div className="p-3 bg-[#F0F3FF]/60 rounded-xl border border-black/5">
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">{t("score.tonality", "Tonalidad")}</span>
+                  <span className="font-bold text-slate-800">{tonalityLabel}</span>
+                </div>
+              ) : null}
               <div className="p-3 bg-[#F0F3FF]/60 rounded-xl border border-black/5">
                 <span className="text-slate-400 block text-[10px] font-bold uppercase">{t("score.pages", "Páginas")}</span>
                 <span className="font-bold text-slate-800">
@@ -393,14 +683,16 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
             </div>
 
             {/* Descripción / Notas al Programa */}
-            <div>
-              <h3 className="text-sm font-bold font-montserrat text-[#111C2D] mb-2">
-                {t("score.description", "Reseña Musicológica")}
-              </h3>
-              <p className="text-xs sm:text-sm text-[#4C4546] font-normal leading-relaxed">
-                {description}
-              </p>
-            </div>
+            {description && (
+              <div>
+                <h3 className="text-sm font-bold font-montserrat text-[#111C2D] mb-2">
+                  {t("score.description", "Reseña Musicológica")}
+                </h3>
+                <p className="text-xs sm:text-sm text-[#4C4546] font-normal leading-relaxed whitespace-pre-line">
+                  {description}
+                </p>
+              </div>
+            )}
 
             {/* Botones de Compra y Carrito */}
             <div className="space-y-3 pt-2">

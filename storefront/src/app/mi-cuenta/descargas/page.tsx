@@ -266,7 +266,7 @@ export default function MisDescargasPage() {
               title: d.score_title,
               composer: d.composer_name,
               category: formatCategoryName(d.category || d.genre || "Piano Solo"),
-              format: "Formato A4 Urtext",
+              format: "Formato Digital A4",
               ismn: "979-0-901314-02-1",
               license: "Licencia Activa",
               userStamp: `${d.buyer_name || customer!.fullName} (${d.buyer_email || customer!.email})`,
@@ -669,7 +669,7 @@ export default function MisDescargasPage() {
                               {score.category}
                             </span>
                             <span>•</span>
-                            <span className="text-[11px]">{isEn ? "Urtext A4 Format" : score.format}</span>
+                            <span className="text-[11px]">{isEn ? "Digital A4 Format" : score.format}</span>
                           </div>
 
                           <div className="pt-2 text-xs text-[#4C4546] flex flex-wrap items-center gap-x-2 gap-y-1 bg-[#F0F3FF]/70 p-2.5 rounded-xl border border-black/5">
@@ -820,8 +820,8 @@ export default function MisDescargasPage() {
                   </h3>
                   <p className="text-xs sm:text-sm text-[#4C4546] max-w-md mx-auto leading-relaxed">
                     {isEn
-                      ? "Explore our catalog of Urtext scores and acquire works by Colombian composers with your nominative legal license."
-                      : "Explora nuestro catálogo de partituras Urtext y adquiere obras de compositores colombianos con tu licencia legal nominativa."}
+                      ? "Explore our catalog of digital scores and acquire works by Colombian composers with your nominative legal license."
+                      : "Explora nuestro catálogo de partituras digitales y adquiere obras de compositores colombianos con tu licencia legal nominativa."}
                   </p>
                 </div>
                 <div className="pt-2 flex flex-col items-center gap-3">

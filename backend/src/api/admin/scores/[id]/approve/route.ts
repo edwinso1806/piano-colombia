@@ -106,6 +106,9 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       id: existingScore.id,
       status: "APPROVED",
       rejection_notes: null,
+      unpublish_reason: null,
+      unpublished_at: null,
+      unpublished_by: null,
     })
   } catch (updateErr: any) {
     console.warn("⚠️ [APPROVE SCORE] updateScores falló, ejecutando UPDATE directo en PostgreSQL:", updateErr.message)
@@ -113,7 +116,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     try {
       await updateClient.connect()
       const uRes = await updateClient.query(
-        "UPDATE score SET status = 'APPROVED', rejection_notes = NULL, updated_at = NOW() WHERE id = $1 RETURNING *;",
+        "UPDATE score SET status = 'APPROVED', rejection_notes = NULL, unpublish_reason = NULL, unpublished_at = NULL, unpublished_by = NULL, updated_at = NOW() WHERE id = $1 RETURNING *;",
         [existingScore.id]
       )
       updatedScore = uRes.rows[0] || existingScore

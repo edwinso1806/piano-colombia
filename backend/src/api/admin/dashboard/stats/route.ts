@@ -14,13 +14,16 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   try {
     await client.connect()
 
-    // 1. Obtener comisión general de plataforma
+    // 1. Obtener comisión general de plataforma (% y fijo COP)
     const commissionSettingRes = await client.query(
-      "SELECT value FROM platform_settings WHERE key = 'default_commission_percentage' LIMIT 1;"
+      "SELECT key, value FROM platform_settings WHERE key IN ('default_commission_percentage', 'default_commission_fixed_cop');"
     )
-    const defaultCommission = commissionSettingRes.rows.length > 0
-      ? Number(commissionSettingRes.rows[0].value)
-      : 20
+    let defaultCommission = 20
+    let defaultCommissionFixed = 0
+    commissionSettingRes.rows.forEach((r: any) => {
+      if (r.key === "default_commission_percentage") defaultCommission = Number(r.value) || 20
+      if (r.key === "default_commission_fixed_cop") defaultCommissionFixed = Number(r.value) || 0
+    })
 
     // 2. Conteo y lista de Compositores Pendientes
     const pendingComposersRes = await client.query(`
@@ -77,7 +80,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       if (salesRes.rows.length > 0) {
         totalSalesCop = Number(salesRes.rows[0].total_sales) || 0
         transactionsCount = Number(salesRes.rows[0].count) || 0
-        totalCommissionCop = Math.round(totalSalesCop * (defaultCommission / 100))
+        totalCommissionCop = Math.round(totalSalesCop * (defaultCommission / 100)) + (transactionsCount * defaultCommissionFixed)
       }
 
       const recentRes = await client.query(`
@@ -105,6 +108,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     return res.status(200).json({
       success: true,
       defaultCommission,
+      defaultCommissionFixed,
       composers: {
         pendingCount: Number(totalComposersRes.rows[0]?.pending || 0),
         approvedCount: Number(totalComposersRes.rows[0]?.approved || 0),

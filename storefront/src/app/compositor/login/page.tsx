@@ -1019,7 +1019,7 @@ export default function CompositorLoginPage() {
       {/* Footer Minimalista */}
       <footer className="relative z-10 w-full border-t border-slate-200/80 bg-white/80 py-6">
         <div className="max-w-7xl mx-auto px-4 text-center text-xs text-slate-400">
-          © {new Date().getFullYear()} Piano Colombia. {t("auth.rights_reserved", "Todos los derechos reservados. Ediciones Críticas y Urtext.")}
+          © {new Date().getFullYear()} Piano Colombia. {t("auth.rights_reserved", "Todos los derechos reservados. Ediciones Digitales Oficiales.")}
         </div>
       </footer>
 

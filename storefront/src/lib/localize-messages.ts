@@ -158,7 +158,7 @@ export function localizeAuthMessage(msg: string | null | undefined, isEn: boolea
 
   // 9. Pagos y Checkout
   if (lower.includes("pago aprobado con éxito") || lower.includes("pago aprobado")) {
-    return "Payment approved! Your official Urtext score is ready.";
+    return "Payment approved! Your official digital score is ready.";
   }
   if (lower.includes("transacción rechazada") || lower.includes("declinada por la entidad bancaria") || lower.includes("transaccion rechazada")) {
     return "Transaction declined by the issuing bank.";

@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { MOCK_SCORES, MOCK_COMPOSERS } from "@/lib/mock-data";
 import { getUsdCopExchangeRate, getRealisticScorePriceUSD } from "@/lib/exchange-rate-service";
 import PartituraDetailClient from "@/components/PartituraDetailClient";
@@ -15,6 +16,10 @@ async function fetchScoreDetails(slug: string) {
       },
       cache: "no-store",
     });
+
+    if (res.status === 404) {
+      return null;
+    }
 
     if (res.ok) {
       const data = await res.json();
@@ -52,9 +57,10 @@ async function fetchScoreDetails(slug: string) {
           description: data.score.description_es || descriptionEn,
           description_es: data.score.description_es,
           description_en: descriptionEn,
+          instrumentation: data.score.instrumentation || null,
           tonality: data.score.tonality,
           pages_count: data.score.pages_count,
-          audio_sample_url: data.score.audio_sample_url,
+          audio_sample_url: data.score.audio_sample_url || (data.score as any).audio_preview_url || null,
           preview_images: data.score.preview_images || [],
           composer: data.score.composer,
         };
@@ -96,6 +102,10 @@ async function fetchScoreDetails(slug: string) {
 export default async function PartituraDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const score = await fetchScoreDetails(slug);
+
+  if (!score) {
+    notFound();
+  }
 
   return <PartituraDetailClient score={score} />;
 }

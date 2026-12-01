@@ -298,7 +298,7 @@ export default function TiendaClient({
           <div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F0F3FF] text-[10px] font-extrabold text-[#0071BC] uppercase tracking-wider font-montserrat mb-2 border border-[#0071BC]/10">
               <span className="material-symbols-outlined text-xs">verified</span>{" "}
-              {isEn ? "Philological & Urtext Editions" : "Edición Filológica & Urtext"}
+              {isEn ? "Curated Digital Editions" : "Ediciones Digitales Curadas"}
             </div>
             <h1 className="text-2xl sm:text-3xl font-black font-montserrat text-[#111C2D]">
               {activeCategory
@@ -561,7 +561,7 @@ export default function TiendaClient({
             <p className="text-xs text-[#4C4546] max-w-md mx-auto leading-relaxed">
               {isEn
                 ? "Scores are currently being edited and verified. Check back soon!"
-                : "Actualmente se están preparando y verificando las ediciones Urtext. ¡Vuelve pronto!"}
+                : "Actualmente se están preparando y verificando las ediciones digitales. ¡Vuelve pronto!"}
             </p>
           </div>
         )}

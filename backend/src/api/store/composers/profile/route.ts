@@ -1,7 +1,14 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { Client } from "pg"
 import { getAdminAndModeratorEmailsFromDB } from "../../../../lib/admin-recipient-service"
-import { sendEmail, generateComposerProfileUpdatedAdminNotificationHTML, extractLanguage, EMAIL_SUBJECTS } from "../../../../lib/resend-mailer"
+import {
+  sendEmail,
+  generateComposerProfileUpdatedAdminNotificationHTML,
+  generateComposerProfileSubmittedConfirmationHTML,
+  extractLanguage,
+  EMAIL_SUBJECTS,
+  STOREFRONT_URL,
+} from "../../../../lib/resend-mailer"
 
 export const AUTHENTICATE = false
 
@@ -9,6 +16,18 @@ function getPgClient() {
   return new Client({
     connectionString: process.env.DATABASE_URL || "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db"
   })
+}
+
+async function ensureComposerColumns(client: Client) {
+  try {
+    await client.query(`
+      ALTER TABLE composer ADD COLUMN IF NOT EXISTS birth_date text;
+      ALTER TABLE composer ADD COLUMN IF NOT EXISTS death_date text;
+      ALTER TABLE composer ADD COLUMN IF NOT EXISTS terms_accepted boolean DEFAULT false;
+    `);
+  } catch (err: any) {
+    console.warn("⚠️ [ensureComposerColumns]:", err.message);
+  }
 }
 
 // 1. GET: Consultar información completa del perfil del compositor
@@ -25,11 +44,13 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     }
 
     await client.connect()
+    await ensureComposerColumns(client)
 
     const query = `
       SELECT 
         c.id, c.first_name, c.last_name, c.artistic_name, c.slug, c.email, c.phone,
-        c.region, c.era, c.bio_es, c.bio_en, c.photo_url, c.status, c.rejection_reason,
+        c.region, c.era, c.bio_es, c.bio_en, c.photo_url, c.birth_date, c.death_date, c.terms_accepted,
+        c.status, c.rejection_reason,
         c.approval_attempts, c.commission_percentage, c.created_at, c.updated_at, c.submitted_at,
         b.bank_name, b.account_type, b.account_number, b.holder_name,
         b.document_type, b.document_number, b.bank_code
@@ -60,6 +81,9 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       era: row.era,
       bio_es: row.bio_es,
       bio_en: row.bio_en,
+      birth_date: row.birth_date || "",
+      death_date: row.death_date || "",
+      terms_accepted: row.terms_accepted === true,
       photo_url: row.photo_url,
       status: row.status,
       rejection_reason: row.rejection_reason,
@@ -111,6 +135,9 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
       bio_es,
       bio_en,
       photo_url,
+      birth_date,
+      death_date,
+      terms_accepted,
       bank_account,
       submit_for_review,
     } = (req.body as any) || {}
@@ -123,6 +150,7 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
     }
 
     await client.connect()
+    await ensureComposerColumns(client)
 
     // 1. Obtener ID y estado actual del compositor
     let composerId = id
@@ -151,6 +179,23 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
 
     const wasApproved = previousStatus === "APPROVED"
 
+    // Auto-traducir biografía al inglés si el compositor solo la escribió en español
+    let resolvedBioEn = bio_en
+    if (bio_es && typeof bio_es === "string" && bio_es.trim() && (!bio_en || !String(bio_en).trim())) {
+      try {
+        const transUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=en&dt=t&q=${encodeURIComponent(bio_es.trim())}`
+        const transRes = await fetch(transUrl)
+        if (transRes.ok) {
+          const transJson: any = await transRes.json()
+          if (Array.isArray(transJson) && Array.isArray(transJson[0])) {
+            resolvedBioEn = transJson[0].map((s: any) => s[0]).join("")
+          }
+        }
+      } catch (err: any) {
+        console.warn("⚠️ [COMPOSER PROFILE] Auto-traducción de bio_es omitida:", err.message)
+      }
+    }
+
     // 2. Determinar nuevo estado si se envía a revisión
     let statusUpdateClause = ""
     const params: any[] = [
@@ -160,8 +205,14 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
       phone,
       region,
       bio_es,
-      bio_en,
+      resolvedBioEn,
       photo_url,
+      birth_date !== undefined ? (birth_date || null) : null,
+      birth_date !== undefined,
+      death_date !== undefined ? (death_date || null) : null,
+      death_date !== undefined,
+      terms_accepted !== undefined ? !!terms_accepted : false,
+      terms_accepted !== undefined,
       composerId,
     ]
 
@@ -180,9 +231,12 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
         bio_es = COALESCE($6, bio_es),
         bio_en = COALESCE($7, bio_en),
         photo_url = COALESCE(NULLIF($8, ''), photo_url),
+        birth_date = CASE WHEN $10 = true THEN $9 ELSE birth_date END,
+        death_date = CASE WHEN $12 = true THEN $11 ELSE death_date END,
+        terms_accepted = CASE WHEN $14 = true THEN $13 ELSE terms_accepted END,
         updated_at = NOW()
         ${statusUpdateClause}
-      WHERE id = $9
+      WHERE id = $15
       RETURNING *;
     `
     const updatedComposerRes = await client.query(updateQuery, params)
@@ -278,6 +332,21 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
 
         const results = await Promise.allSettled(sendPromises)
         console.log(`✅ [NOTIFICACIONES ENVIADAS] Finalizado envío a ${results.length} destinatarios.`)
+
+        // Enviar confirmación formal al correo del compositor
+        if (updatedRow.email) {
+          const composerLang = (updatedRow.preferred_language === "en" ? "en" : "es")
+          sendEmail({
+            to: updatedRow.email,
+            subject: EMAIL_SUBJECTS.composerProfileSubmitted[composerLang],
+            html: generateComposerProfileSubmittedConfirmationHTML({
+              composerName: composerFullName,
+              artisticName,
+              dashboardUrl: `${STOREFRONT_URL}/compositor/dashboard/perfil`,
+              lang: composerLang,
+            }),
+          }).catch((err) => console.warn(`Error enviando confirmación de revisión al compositor ${updatedRow.email}:`, err.message))
+        }
       } catch (emailErr: any) {
         console.warn("⚠️ Advertencia notificando a los administradores por correo:", emailErr.message)
       }
@@ -308,6 +377,9 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
         region: updatedRow.region,
         bio_es: updatedRow.bio_es,
         bio_en: updatedRow.bio_en,
+        birth_date: updatedRow.birth_date || "",
+        death_date: updatedRow.death_date || "",
+        terms_accepted: updatedRow.terms_accepted === true,
         photo_url: updatedRow.photo_url,
         status: updatedRow.status,
         approval_attempts: updatedRow.approval_attempts !== null ? Number(updatedRow.approval_attempts) : 0,

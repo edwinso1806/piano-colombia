@@ -26,6 +26,9 @@ export interface ComposerUser {
   region?: string;
   status?: string;
   photo_url?: string;
+  birth_date?: string;
+  death_date?: string;
+  terms_accepted?: boolean;
   bio_es?: string;
   bio_en?: string;
   rejection_reason?: string;

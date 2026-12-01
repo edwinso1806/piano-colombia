@@ -179,7 +179,8 @@ function getRoleMetadata(roleId: string) {
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const client = getPgClient()
   try {
-    const { requesting_user_role, requesting_user_email } = (req.query as any) || {}
+    const requesting_user_role = (req.headers["x-requesting-user-role"] as string) || (req.query as any)?.requesting_user_role
+    const requesting_user_email = (req.headers["x-requesting-user-email"] as string) || (req.query as any)?.requesting_user_email
     if (requesting_user_role || requesting_user_email) {
       if (!isUserSuperAdmin(requesting_user_role, requesting_user_email)) {
         return res.status(403).json({
@@ -234,9 +235,9 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       email,
       role = "editor_cms",
       permissions,
-      requesting_user_role,
-      requesting_user_email,
     } = (req.body as any) || {}
+    const requesting_user_role = (req.headers["x-requesting-user-role"] as string) || (req.body as any)?.requesting_user_role
+    const requesting_user_email = (req.headers["x-requesting-user-email"] as string) || (req.body as any)?.requesting_user_email
 
     // Validar RBAC
     if (!isUserSuperAdmin(requesting_user_role, requesting_user_email)) {
@@ -355,9 +356,9 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
       role,
       permissions,
       status,
-      requesting_user_role,
-      requesting_user_email,
     } = (req.body as any) || {}
+    const requesting_user_role = (req.headers["x-requesting-user-role"] as string) || (req.body as any)?.requesting_user_role
+    const requesting_user_email = (req.headers["x-requesting-user-email"] as string) || (req.body as any)?.requesting_user_email
 
     // Validar RBAC
     if (!isUserSuperAdmin(requesting_user_role, requesting_user_email)) {
@@ -453,7 +454,9 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
 export async function PATCH(req: MedusaRequest, res: MedusaResponse) {
   const client = getPgClient()
   try {
-    const { id, requesting_user_role, requesting_user_email } = (req.body as any) || {}
+    const { id } = (req.body as any) || {}
+    const requesting_user_role = (req.headers["x-requesting-user-role"] as string) || (req.body as any)?.requesting_user_role
+    const requesting_user_email = (req.headers["x-requesting-user-email"] as string) || (req.body as any)?.requesting_user_email
 
     // Validar RBAC
     if (!isUserSuperAdmin(requesting_user_role, requesting_user_email)) {

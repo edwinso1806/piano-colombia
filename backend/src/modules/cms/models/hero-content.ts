@@ -4,12 +4,12 @@ export const HeroContent = model.define("hero_content", {
   id: model.id().primaryKey(),
   title_part1: model.text().default("EL ARCHIVO DIGITAL DEL"),
   title_part2_highlight: model.text().default("PIANO COLOMBIANO"),
-  description: model.text().default("Colección exclusiva de partituras urtext, transcripciones y obras contemporáneas con protección anticopia y regalías directas a los maestros autores."),
+  description: model.text().default("Colección exclusiva de partituras digitales, transcripciones y obras contemporáneas con protección anticopia y regalías directas a los maestros autores."),
   button1_text: model.text().default("Explorar Catálogo"),
   button1_url: model.text().default("/tienda"),
   button2_text: model.text().default("Portal Compositores"),
   button2_url: model.text().default("/compositor/registro"),
-  urtext_badge_text: model.text().default("EDICIÓN CRÍTICA & URTEXT COLOMBIANA"),
+  urtext_badge_text: model.text().default("EDICIÓN DIGITAL COLOMBIANA"),
   featured_score_slug: model.text().default("score_1"),
 
   // Campos de la Partitura Destacada Administrable (Card Hero Derecha)

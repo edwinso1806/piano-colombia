@@ -127,7 +127,7 @@ export default function Home() {
     featured_tempo: "Andante cantabile",
     featured_ismn: "ISMN 979-0-901314-18-2",
     featured_audio_sample: "Pasillo No. 1 — L. A. Calvo",
-    featured_badge_text: "GRABADO URTEXT 100% Alta Resolución",
+    featured_badge_text: "EDICIÓN DIGITAL 100% Alta Resolución",
     featured_link_url: "/partitura/malvaloca",
   });
 
@@ -256,7 +256,7 @@ export default function Home() {
               featured_ismn: h.featured_ismn || "ISMN 979-0-901314-18-2",
               featured_audio_sample: h.featured_audio_sample || "Pasillo No. 1 — L. A. Calvo",
               featured_audio_url: resolveMediaUrl(h.featured_audio_url) || "",
-              featured_badge_text: h.featured_badge_text || "GRABADO URTEXT 100% Alta Resolución",
+              featured_badge_text: (h.featured_badge_text || "EDICIÓN DIGITAL 100% Alta Resolución").replace(/grabado\s+urtext/gi, "EDICIÓN DIGITAL").replace(/urtext/gi, "Digital"),
               featured_link_url: h.featured_link_url || "/partitura/malvaloca",
             });
           }
@@ -357,7 +357,7 @@ export default function Home() {
                     <span className="w-1.5 h-4 bg-[#C1272D] rounded-full"></span>
                   </span>
                   <span className="font-montserrat text-[11px] sm:text-xs text-[#111C2D] uppercase tracking-wider font-extrabold truncate">
-                    {t("home.badge", "Archivo Urtext & Editorial Digital")}
+                    {t("home.badge", "Archivo & Editorial Digital")}
                   </span>
                 </div>
 
@@ -410,7 +410,7 @@ export default function Home() {
                       <span className="w-3 h-3 rounded-full bg-[#FBB03B]"></span>
                       <span className="w-3 h-3 rounded-full bg-[#0071BC]"></span>
                       <span className="ml-2 text-[10px] font-bold text-[#4C4546] uppercase tracking-widest font-montserrat">
-                        {t("home.certified_urtext", "Edición Urtext Certificada")}
+                        {t("home.certified_urtext", "Edición Digital Oficial")}
                       </span>
                     </div>
                     <span className="px-2.5 py-1 rounded-full bg-[#F0F3FF] text-[10px] font-bold text-[#0071BC] font-montserrat">{heroData.featured_ismn}</span>
@@ -797,7 +797,7 @@ export default function Home() {
                   <div className="flex items-center gap-2 mb-1">
                     <span className="w-2.5 h-2.5 rounded-full bg-[#C1272D]"></span>
                     <span className="text-xs font-extrabold text-[#C1272D] tracking-widest uppercase font-montserrat">
-                      {t("home.scores_badge", "Edición Digital Urtext")}
+                      {t("home.scores_badge", "Edición Digital Oficial")}
                     </span>
                   </div>
                   <h2 className="text-3xl md:text-4xl font-black font-montserrat text-[#111C2D]">
@@ -965,7 +965,7 @@ export default function Home() {
                             {t("home.vector_format", "Formato Vectorial")}
                           </span>
                           <span className="px-1.5 py-0.5 rounded bg-white/90 text-[#0071BC] backdrop-blur-xs shadow-2xs border border-black/5 font-semibold">
-                            {t("home.urtext_edition", "Edición Urtext")}
+                            {t("home.urtext_edition", "Edición Digital")}
                           </span>
                         </div>
                       </div>
@@ -979,8 +979,8 @@ export default function Home() {
                           <p className="text-xs text-[#0071BC] font-semibold mt-0.5 line-clamp-1">{composerName}</p>
                           <p className="text-[11px] text-[#4C4546] mt-1.5 line-clamp-2 leading-relaxed font-normal">
                             {isEn
-                              ? (score.description_en || score.description || "Digital high-fidelity Urtext edition for piano.")
-                              : (score.description_es || score.description || "Edición Urtext digital de alta fidelidad para piano.")}
+                              ? (score.description_en || score.description || "")
+                              : (score.description_es || score.description || "")}
                           </p>
                         </div>
 

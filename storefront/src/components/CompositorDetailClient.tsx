@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import SaveScoreButton from "@/components/SaveScoreButton";
@@ -11,6 +12,8 @@ interface CompositorDetailClientProps {
     artistic_name?: string;
     first_name?: string;
     last_name?: string;
+    birth_date?: string | null;
+    death_date?: string | null;
     bio_es?: string;
     bio_en?: string;
     region?: string;
@@ -20,18 +23,87 @@ interface CompositorDetailClientProps {
   };
 }
 
+function formatDifficulty(diff?: string, isEn?: boolean): string {
+  if (!diff) return isEn ? "Intermediate" : "Intermedio";
+  if (!isEn) return diff;
+  let formatted = diff;
+  formatted = formatted.replace(/principiante/gi, "Beginner");
+  formatted = formatted.replace(/intermedio/gi, "Intermediate");
+  formatted = formatted.replace(/avanzado/gi, "Advanced");
+  formatted = formatted.replace(/virtuoso/gi, "Virtuoso");
+  formatted = formatted.replace(/concierto/gi, "Concert");
+  formatted = formatted.replace(/nivel/gi, "Level");
+  return formatted;
+}
+
 export default function CompositorDetailClient({ composer }: CompositorDetailClientProps) {
   const { t, language } = useLanguage();
   const isEn = language === "en";
 
+  const [translatedBioEn, setTranslatedBioEn] = useState<string | null>(null);
+  const [translatedScoreDescs, setTranslatedScoreDescs] = useState<Record<string, string>>({});
+
+  // Traducción automática en cliente si el compositor o sus obras no tienen texto en inglés
+  useEffect(() => {
+    let active = true;
+    if (!isEn) return;
+
+    const translateText = async (text: string): Promise<string | null> => {
+      try {
+        const res = await fetch(
+          `https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=en&dt=t&q=${encodeURIComponent(text)}`
+        );
+        if (res.ok) {
+          const json = await res.json();
+          if (Array.isArray(json) && Array.isArray(json[0])) {
+            return json[0].map((s: any) => s[0]).join("");
+          }
+        }
+      } catch (_) {}
+      return null;
+    };
+
+    if (!composer.bio_en?.trim() && composer.bio_es?.trim() && !translatedBioEn) {
+      translateText(composer.bio_es.trim()).then((tr) => {
+        if (active && tr) setTranslatedBioEn(tr);
+      });
+    }
+
+    const scoresToTranslate = (composer.scores || []).filter(
+      (s: any) => !s.description_en?.trim() && (s.description_es?.trim() || s.description?.trim()) && !translatedScoreDescs[s.id]
+    );
+    if (scoresToTranslate.length > 0) {
+      Promise.all(
+        scoresToTranslate.map(async (s: any) => {
+          const src = (s.description_es || s.description || "").trim();
+          const tr = await translateText(src);
+          return [s.id, tr] as const;
+        })
+      ).then((entries) => {
+        if (!active) return;
+        const next: Record<string, string> = {};
+        for (const [id, tr] of entries) {
+          if (tr) next[id] = tr;
+        }
+        if (Object.keys(next).length > 0) {
+          setTranslatedScoreDescs((prev) => ({ ...prev, ...next }));
+        }
+      });
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [isEn, composer.bio_en, composer.bio_es, composer.scores]);
+
   const composerName =
     composer.artistic_name ||
-    (composer.first_name ? `${composer.first_name} ${composer.last_name || ""}`.trim() : "Compositor");
-  
-  const bio = isEn 
-    ? (composer.bio_en || composer.bio_es || "Featured composer from the Piano Colombia catalog.") 
-    : (composer.bio_es || composer.bio_en || "Compositor destacado del catálogo de Piano Colombia.");
-  
+    (composer.first_name ? `${composer.first_name} ${composer.last_name || ""}`.trim() : (isEn ? "Composer" : "Compositor"));
+
+  const bio = isEn
+    ? (composer.bio_en?.trim() || translatedBioEn || composer.bio_es?.trim() || "")
+    : (composer.bio_es?.trim() || composer.bio_en?.trim() || "");
+
   const location = composer.region || "Colombia";
   const initials = composerName
     .split(" ")
@@ -40,6 +112,17 @@ export default function CompositorDetailClient({ composer }: CompositorDetailCli
     .slice(0, 2)
     .toUpperCase();
   const composerScores = composer.scores || [];
+
+  const formatYear = (d?: string | null) => {
+    if (!d) return "";
+    const match = d.match(/^\d{4}/);
+    return match ? match[0] : d;
+  };
+  const birthYear = formatYear(composer.birth_date);
+  const deathYear = formatYear(composer.death_date);
+  const datesSpan = birthYear
+    ? `(${birthYear}${deathYear ? ` – ${deathYear}` : ""})`
+    : "";
 
   return (
     <>
@@ -59,16 +142,25 @@ export default function CompositorDetailClient({ composer }: CompositorDetailCli
                 {t("composers.featured_badge", "Compositor Destacado")}
               </div>
             )}
-            <h1 className="text-3xl md:text-5xl font-black font-montserrat text-[#111C2D] mb-2 tracking-tight">
-              {composerName}
-            </h1>
+            <div className="flex flex-wrap items-baseline gap-3 mb-2">
+              <h1 className="text-3xl md:text-5xl font-black font-montserrat text-[#111C2D] tracking-tight">
+                {composerName}
+              </h1>
+              {datesSpan && (
+                <span className="text-sm md:text-base font-bold text-[#4C4546] font-montserrat">
+                  {datesSpan}
+                </span>
+              )}
+            </div>
             <p className="text-sm md:text-base text-[#0071BC] font-extrabold mb-4 flex items-center gap-1">
               <span className="material-symbols-outlined text-sm">location_on</span>
               {location}
             </p>
-            <p className="text-[#4C4546] max-w-3xl font-normal text-sm md:text-base leading-relaxed">
-              {bio}
-            </p>
+            {bio && (
+              <p className="text-[#4C4546] max-w-3xl font-normal text-sm md:text-base leading-relaxed whitespace-pre-line">
+                {bio}
+              </p>
+            )}
           </div>
         </div>
       </section>
@@ -89,10 +181,16 @@ export default function CompositorDetailClient({ composer }: CompositorDetailCli
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {composerScores.map((score: any) => {
-              const difficultyLabel = score.difficulty || (isEn ? "Intermediate" : "Intermedio");
-              const description = isEn 
-                ? (score.description_en || score.description || "Urtext edition sheet music in high-definition digital PDF.")
-                : (score.description_es || score.description || "Partitura edición Urtext en formato digital PDF.");
+              const difficultyLabel = formatDifficulty(score.difficulty, isEn);
+              const description = (
+                isEn
+                  ? score.description_en?.trim() ||
+                    translatedScoreDescs[score.id] ||
+                    score.description_es?.trim() ||
+                    score.description?.trim() ||
+                    ""
+                  : score.description_es?.trim() || score.description?.trim() || ""
+              ).trim();
 
               return (
                 <div
@@ -110,9 +208,11 @@ export default function CompositorDetailClient({ composer }: CompositorDetailCli
                   <h3 className="text-lg font-bold font-montserrat text-[#111C2D] mb-1 group-hover:text-[#0071BC] transition-colors">
                     {score.title}
                   </h3>
-                  <p className="text-xs text-[#4C4546] mb-4 line-clamp-2 leading-relaxed">
-                    {description}
-                  </p>
+                  {description && (
+                    <p className="text-xs text-[#4C4546] mb-4 line-clamp-2 leading-relaxed">
+                      {description}
+                    </p>
+                  )}
                   <div className="mt-auto pt-4 border-t border-black/5 flex justify-between items-center">
                     <span className="text-xs text-[#4C4546] font-medium">{score.genre || "Piano Solo"}</span>
                     <div className="flex items-center gap-2">
@@ -126,7 +226,7 @@ export default function CompositorDetailClient({ composer }: CompositorDetailCli
                           level: score.difficulty || "Intermedio",
                           priceCOP: Number(score.price_cop || 45000),
                           priceUSD: Number(score.price_usd || 12),
-                          description: score.description_es || score.description,
+                          description: score.description_es || score.description || "",
                         }}
                         variant="icon"
                       />

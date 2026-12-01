@@ -158,6 +158,7 @@ export default function AdminCMSPage() {
   // Estado de Páginas Legales y Textos de Checkboxes (CMS)
   const [cmsLegals, setCmsLegals] = useState<CmsLegalSettings>(DEFAULT_CMS_LEGAL_SETTINGS);
   const [cmsStandardCommission, setCmsStandardCommission] = useState<number>(20);
+  const [cmsStandardFixedCommission, setCmsStandardFixedCommission] = useState<number>(0);
   const [isUpdatingCommission, setIsUpdatingCommission] = useState(false);
   const [isSavingCmsLegals, setIsSavingCmsLegals] = useState(false);
   const [editingLegalDocId, setEditingLegalDocId] = useState<"composer_terms" | "privacy_policy" | null>(null);
@@ -171,6 +172,9 @@ export default function AdminCMSPage() {
           if (data.default_commission_percentage !== undefined) {
             setCmsStandardCommission(data.default_commission_percentage);
           }
+          if (data.default_commission_fixed_cop !== undefined) {
+            setCmsStandardFixedCommission(data.default_commission_fixed_cop);
+          }
         }
       })
       .catch(() => {});
@@ -180,15 +184,16 @@ export default function AdminCMSPage() {
     setIsUpdatingCommission(true);
     setFeedback(null);
     try {
-      await updateGeneralCommission(cmsStandardCommission);
+      await updateGeneralCommission(cmsStandardCommission, cmsStandardFixedCommission);
       setCmsLegals((prev) => ({
         ...prev,
         default_commission_percentage: cmsStandardCommission,
+        default_commission_fixed_cop: cmsStandardFixedCommission,
         author_percentage: 100 - cmsStandardCommission,
       }));
       setFeedback({
         type: "success",
-        message: `✅ Porcentaje estándar de plataforma actualizado exitosamente al ${cmsStandardCommission}% (${100 - cmsStandardCommission}% neto autor).`,
+        message: `✅ Parámetros de comisión actualizados: ${cmsStandardCommission}% + $${cmsStandardFixedCommission.toLocaleString("es-CO")} COP por descarga.`,
       });
       setIsSaved(true);
       setTimeout(() => setIsSaved(false), 3000);
@@ -208,12 +213,16 @@ export default function AdminCMSPage() {
       const payload: CmsLegalSettings = {
         ...cmsLegals,
         default_commission_percentage: cmsStandardCommission,
+        default_commission_fixed_cop: cmsStandardFixedCommission,
         author_percentage: 100 - cmsStandardCommission,
       };
       const res = await updateAdminCmsLegalsApi(payload);
       setCmsLegals(res);
       if (res.default_commission_percentage !== undefined) {
         setCmsStandardCommission(res.default_commission_percentage);
+      }
+      if (res.default_commission_fixed_cop !== undefined) {
+        setCmsStandardFixedCommission(res.default_commission_fixed_cop);
       }
       setFeedback({
         type: "success",
@@ -291,7 +300,7 @@ export default function AdminCMSPage() {
   const [featuredIsmn, setFeaturedIsmn] = useState("ISMN 979-0-901314-18-2");
   const [featuredAudioSample, setFeaturedAudioSample] = useState("Pasillo No. 1 — L. A. Calvo");
   const [featuredAudioUrl, setFeaturedAudioUrl] = useState("");
-  const [featuredBadgeText, setFeaturedBadgeText] = useState("GRABADO URTEXT 100% Alta Resolución");
+  const [featuredBadgeText, setFeaturedBadgeText] = useState("EDICIÓN DIGITAL 100% Alta Resolución");
   const [featuredLinkUrl, setFeaturedLinkUrl] = useState("/partitura/malvaloca");
   const [isUploadingAudio, setIsUploadingAudio] = useState(false);
 
@@ -1507,7 +1516,7 @@ export default function AdminCMSPage() {
                     required
                     value={featuredBadgeText}
                     onChange={(e) => setFeaturedBadgeText(e.target.value)}
-                    placeholder="GRABADO URTEXT 100% Alta Resolución"
+                    placeholder="EDICIÓN DIGITAL 100% Alta Resolución"
                     className="w-full bg-[#F0F3FF] border border-black/5 rounded-xl px-4 py-2.5 text-xs text-[#111C2D]"
                   />
                 </div>
@@ -1603,7 +1612,7 @@ export default function AdminCMSPage() {
 
                   {/* Pentagrama Mock */}
                   <div className="p-3 bg-[#F0F3FF]/70 rounded-xl border border-black/5 text-center font-mono text-xs text-[#0071BC]">
-                    🎼 [ Muestra de Pentagrama Urtext ]
+                    🎼 [ Muestra de Pentagrama Digital ]
                   </div>
 
                   {/* Audio Player */}
@@ -3367,33 +3376,38 @@ export default function AdminCMSPage() {
                     </div>
                     <div>
                       <h3 className="text-base font-bold font-montserrat text-[#111C2D]">
-                        Porcentaje Estándar de Comisión & Liquidación
+                        Parámetros Administrables de Comisión & Liquidación
                       </h3>
                       <p className="text-xs text-[#4C4546]">
-                        Configura el porcentaje estándar de la plataforma. Se refleja automáticamente en los Términos y Condiciones y en la casilla de aceptación al registrarse como compositor.
+                        Configura el porcentaje de comisión y el valor fijo por descarga. Estos parámetros se aplican de forma dinámica en la tienda, en los cálculos de regalías y en los términos legales.
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-black font-mono tracking-tight">
-                      {100 - cmsStandardCommission}% Neto Autor / {cmsStandardCommission}% Plataforma
+                      {cmsStandardCommission}% + ${cmsStandardFixedCommission.toLocaleString("es-CO")} COP Fijo
                     </span>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1 items-end">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 pt-1 items-end">
                   <div>
                     <label className="block text-xs font-bold text-[#111C2D] mb-1.5 font-montserrat">
-                      Comisión Estándar Plataforma (% retención) *
+                      % Comisión Plataforma *
                     </label>
                     <div className="relative">
                       <input
                         type="number"
                         min="0"
                         max="100"
-                        step="1"
+                        step="0.5"
                         value={cmsStandardCommission}
-                        onChange={(e) => setCmsStandardCommission(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => {
+                          const clean = e.target.value.replace(/^0+(?=\d)/, "");
+                          e.target.value = clean;
+                          setCmsStandardCommission(clean === "" ? 0 : Math.max(0, Math.min(100, Number(clean) || 0)));
+                        }}
                         className="w-full pl-4 pr-10 py-2.5 bg-[#F0F3FF] border border-black/10 rounded-xl text-sm font-mono font-bold text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
                       />
                       <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-[#4C4546] font-mono">
@@ -3404,10 +3418,38 @@ export default function AdminCMSPage() {
 
                   <div>
                     <label className="block text-xs font-bold text-[#111C2D] mb-1.5 font-montserrat">
-                      Liquidación Neta para el Autor (Cálculo automático)
+                      Valor Fijo por Descarga ($ COP) *
                     </label>
-                    <div className="w-full px-4 py-2.5 bg-slate-100 border border-black/5 rounded-xl text-sm font-mono font-bold text-emerald-700 flex items-center justify-between">
-                      <span>{100 - cmsStandardCommission}% Neto Autor</span>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-[#4C4546] font-mono">
+                        $
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="500"
+                        value={cmsStandardFixedCommission}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => {
+                          const clean = e.target.value.replace(/^0+(?=\d)/, "");
+                          e.target.value = clean;
+                          setCmsStandardFixedCommission(clean === "" ? 0 : Math.max(0, Number(clean) || 0));
+                        }}
+                        placeholder="2000"
+                        className="w-full pl-8 pr-12 py-2.5 bg-[#F0F3FF] border border-black/10 rounded-xl text-sm font-mono font-bold text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
+                      />
+                      <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-[#4C4546] font-mono">
+                        COP
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-[#111C2D] mb-1.5 font-montserrat">
+                      Fórmula de Liquidación
+                    </label>
+                    <div className="w-full px-3.5 py-2.5 bg-slate-100 border border-black/5 rounded-xl text-xs font-mono font-bold text-[#0071BC] flex items-center justify-between">
+                      <span>{cmsStandardCommission}% + ${cmsStandardFixedCommission.toLocaleString("es-CO")}</span>
                       <span className="material-symbols-outlined text-base text-emerald-600">verified</span>
                     </div>
                   </div>
@@ -3417,7 +3459,7 @@ export default function AdminCMSPage() {
                       type="button"
                       disabled={isUpdatingCommission}
                       onClick={handleSaveStandardCommission}
-                      className="w-full px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-md transition font-montserrat flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                      className="w-full px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-md transition font-montserrat flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                     >
                       {isUpdatingCommission ? (
                         <>
@@ -3427,10 +3469,38 @@ export default function AdminCMSPage() {
                       ) : (
                         <>
                           <span className="material-symbols-outlined text-base">save</span>
-                          <span>Guardar Comisión en BD</span>
+                          <span>Guardar Parámetros</span>
                         </>
                       )}
                     </button>
+                  </div>
+                </div>
+
+                {/* Simulador de Liquidación Dinámica */}
+                <div className="p-4 rounded-xl bg-slate-50 border border-black/5 space-y-2">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#111C2D] font-montserrat block">
+                    📊 Simulación en Vivo según Precios de Venta:
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    {[20000, 45000, 80000].map((testPrice) => {
+                      const comm = Math.min(testPrice, Math.round(testPrice * (cmsStandardCommission / 100)) + cmsStandardFixedCommission);
+                      const net = Math.max(0, testPrice - comm);
+                      return (
+                        <div key={testPrice} className="p-3 bg-white rounded-lg border border-black/5 space-y-1 shadow-2xs">
+                          <div className="font-bold text-[#111C2D] flex items-center justify-between">
+                            <span>Partitura: ${testPrice.toLocaleString("es-CO")}</span>
+                          </div>
+                          <div className="text-[11px] text-[#C1272D] flex items-center justify-between font-mono">
+                            <span>Comisión PC:</span>
+                            <span>-${comm.toLocaleString("es-CO")} COP</span>
+                          </div>
+                          <div className="text-[11px] text-emerald-700 flex items-center justify-between font-mono font-bold pt-1 border-t border-slate-100">
+                            <span>Neto Autor:</span>
+                            <span>${net.toLocaleString("es-CO")} COP</span>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
