@@ -12,14 +12,10 @@ import {
   STOREFRONT_URL,
 } from "../../../lib/resend-mailer"
 
-import { ensureScoreSchema } from "../../../lib/score-db-helper"
+import { ensureScoreSchema, connectPgClient } from "../../../lib/score-db-helper"
 import { resolveBilingualPair } from "../../../lib/auto-translate"
 
-function getPgClient() {
-  return new Client({
-    connectionString: process.env.DATABASE_URL || "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db"
-  })
-}
+export const AUTHENTICATE = false
 
 async function ensureScoreColumns(client: Client) {
   try {
@@ -31,9 +27,9 @@ async function ensureScoreColumns(client: Client) {
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
-  const pgClient = getPgClient()
+  let pgClient: Client | null = null
   try {
-    await pgClient.connect()
+    pgClient = await connectPgClient()
     await ensureScoreColumns(pgClient)
 
     const {
@@ -193,13 +189,50 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       count,
     })
   } catch (error: any) {
-    console.error("❌ [GET /store/scores] Error:", error.message)
-    return res.status(500).json({
-      message: "Error fetching catalog scores",
-      error: error.message,
-    })
+    console.error("❌ [GET /store/scores] Error SQL, ejecutando respaldo ORM:", error.message)
+    try {
+      const scoreModuleService = req.scope.resolve(SCORE_MODULE)
+      const composerModuleService = req.scope.resolve(COMPOSER_MODULE)
+      const { composer_id, composer_email, status, limit = 100, offset = 0 } = req.query as Record<string, any>
+
+      const candidateComposerIds = new Set<string>()
+      if (composer_id && String(composer_id).trim()) {
+        candidateComposerIds.add(String(composer_id).trim())
+      }
+      if (composer_email && String(composer_email).trim()) {
+        const emailLower = String(composer_email).trim().toLowerCase()
+        const allComps = await composerModuleService.listComposers({}, { take: 500 }).catch(() => [])
+        for (const c of allComps || []) {
+          if (c?.email && String(c.email).trim().toLowerCase() === emailLower && c.id) {
+            candidateComposerIds.add(c.id)
+          }
+        }
+      }
+
+      const filters: Record<string, any> = {}
+      if (candidateComposerIds.size > 0) {
+        const idsArr = Array.from(candidateComposerIds)
+        filters.composer_id = idsArr.length === 1 ? idsArr[0] : idsArr
+        if (status && status !== "all" && status !== "todas") filters.status = String(status).toUpperCase()
+      } else {
+        filters.status = "APPROVED"
+      }
+
+      const [scores, count] = await scoreModuleService.listAndCountScores(filters, {
+        take: Number(limit),
+        skip: Number(offset),
+        order: { created_at: "DESC" },
+      })
+
+      return res.status(200).json({ scores: scores || [], count: count || 0 })
+    } catch (ormErr: any) {
+      return res.status(500).json({
+        message: "Error fetching catalog scores",
+        error: ormErr.message || error.message,
+      })
+    }
   } finally {
-    await pgClient.end().catch(() => {})
+    if (pgClient) await pgClient.end().catch(() => {})
   }
 }
 
@@ -239,9 +272,9 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     let finalComposerId = composer_id ? String(composer_id).trim() : ""
     let composerInfo: any = null
 
-    const pgClient = getPgClient()
+    let pgClient: Client | null = null
     try {
-      await pgClient.connect()
+      pgClient = await connectPgClient()
       await ensureScoreColumns(pgClient)
 
       if (finalComposerId) {
@@ -262,8 +295,22 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
           finalComposerId = composerInfo.id
         }
       }
+    } catch (pgErr: any) {
+      console.warn("⚠️ [POST /store/scores] Consulta auxiliar PG omitida:", pgErr.message)
     } finally {
-      await pgClient.end().catch(() => {})
+      if (pgClient) await pgClient.end().catch(() => {})
+    }
+
+    if (!composerInfo && composer_email && String(composer_email).trim()) {
+      const emailLower = String(composer_email).trim().toLowerCase()
+      const allComps = await composerModuleService.listComposers({}, { take: 500 }).catch(() => [])
+      const match = (allComps || []).find(
+        (c: any) => c?.email && String(c.email).trim().toLowerCase() === emailLower
+      )
+      if (match) {
+        composerInfo = match
+        finalComposerId = match.id
+      }
     }
 
     if (!finalComposerId) {

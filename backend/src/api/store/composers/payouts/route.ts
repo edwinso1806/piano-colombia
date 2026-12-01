@@ -1,16 +1,11 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { Client } from "pg"
+import { connectPgClient, ensureScoreSchema } from "../../../../lib/score-db-helper"
 
 export const AUTHENTICATE = false
 
-function getPgClient() {
-  return new Client({
-    connectionString: process.env.DATABASE_URL || "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db"
-  })
-}
-
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  const client = getPgClient()
+  let client: Client | null = null
   try {
     const { id, email } = req.query as Record<string, string>
 
@@ -21,7 +16,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       })
     }
 
-    await client.connect()
+    client = await connectPgClient()
+    await ensureScoreSchema(client)
 
     // 1. Obtener compositor
     const composerQuery = `

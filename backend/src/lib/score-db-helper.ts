@@ -3,12 +3,49 @@ import { Client } from "pg"
 let schemaEnsured = false
 let schemaEnsuringPromise: Promise<void> | null = null
 
-function getScorePgClient() {
-  return new Client({
-    connectionString:
-      process.env.DATABASE_URL ||
-      "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db",
+/**
+ * Crea y conecta un cliente PostgreSQL compatible tanto con entornos locales
+ * como con producción en la nube (SSL auto-firmado como en medusa-config.ts).
+ */
+export async function connectPgClient(): Promise<Client> {
+  const connectionString =
+    process.env.DATABASE_URL ||
+    "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db"
+
+  const isLocal =
+    connectionString.includes("localhost") ||
+    connectionString.includes("127.0.0.1") ||
+    connectionString.includes("sslmode=disable")
+
+  const preferSsl = process.env.NODE_ENV === "production" && !isLocal
+
+  const primaryClient = new Client({
+    connectionString,
+    ...(preferSsl ? { ssl: { rejectUnauthorized: false } } : {}),
   })
+
+  try {
+    await primaryClient.connect()
+    return primaryClient
+  } catch (err: any) {
+    await primaryClient.end().catch(() => {})
+    const msg = String(err?.message || "").toLowerCase()
+    const shouldRetryOppositeSsl =
+      msg.includes("ssl") ||
+      msg.includes("pg_hba") ||
+      msg.includes("certificate") ||
+      msg.includes("encryption")
+
+    if (shouldRetryOppositeSsl) {
+      const fallbackClient = new Client({
+        connectionString,
+        ...(preferSsl ? {} : { ssl: { rejectUnauthorized: false } }),
+      })
+      await fallbackClient.connect()
+      return fallbackClient
+    }
+    throw err
+  }
 }
 
 /**
@@ -20,14 +57,14 @@ export async function ensureScoreSchemaOnce(): Promise<void> {
   if (schemaEnsuringPromise) return schemaEnsuringPromise
 
   schemaEnsuringPromise = (async () => {
-    const client = getScorePgClient()
+    let client: Client | null = null
     try {
-      await client.connect()
+      client = await connectPgClient()
       await ensureScoreSchema(client)
     } catch (err: any) {
       console.warn("⚠️ [ensureScoreSchemaOnce]:", err.message)
     } finally {
-      await client.end().catch(() => {})
+      if (client) await client.end().catch(() => {})
       schemaEnsuringPromise = null
     }
   })()
@@ -37,11 +74,12 @@ export async function ensureScoreSchemaOnce(): Promise<void> {
 
 /**
  * Asegura de forma idempotente que las columnas y restricciones requeridas
- * para el ciclo de vida de la partitura (incluyendo despublicación/archivo)
- * existan en la base de datos PostgreSQL.
+ * para el ciclo de vida de la partitura y el compositor existan en PostgreSQL.
  */
 export async function ensureScoreSchema(client: Client): Promise<void> {
   if (schemaEnsured) return
+
+  let columnsOk = true
 
   try {
     await client.query(`
@@ -50,12 +88,27 @@ export async function ensureScoreSchema(client: Client): Promise<void> {
       ALTER TABLE score ADD COLUMN IF NOT EXISTS unpublish_reason text;
       ALTER TABLE score ADD COLUMN IF NOT EXISTS unpublished_at timestamptz;
       ALTER TABLE score ADD COLUMN IF NOT EXISTS unpublished_by text;
+    `)
+  } catch (err: any) {
+    columnsOk = false
+    console.warn("⚠️ [ensureScoreSchema] Advertencia en columnas de score:", err.message)
+  }
+
+  try {
+    await client.query(`
       ALTER TABLE composer ADD COLUMN IF NOT EXISTS birth_date text;
       ALTER TABLE composer ADD COLUMN IF NOT EXISTS death_date text;
       ALTER TABLE composer ADD COLUMN IF NOT EXISTS terms_accepted boolean DEFAULT false;
       ALTER TABLE composer ADD COLUMN IF NOT EXISTS commission_percentage numeric;
       ALTER TABLE composer ADD COLUMN IF NOT EXISTS commission_fixed_cop numeric;
-      
+    `)
+  } catch (err: any) {
+    columnsOk = false
+    console.warn("⚠️ [ensureScoreSchema] Advertencia en columnas de composer:", err.message)
+  }
+
+  try {
+    await client.query(`
       DO $$
       BEGIN
         IF EXISTS (
@@ -65,13 +118,16 @@ export async function ensureScoreSchema(client: Client): Promise<void> {
         END IF;
       END $$;
 
-      ALTER TABLE score ADD CONSTRAINT score_status_check 
+      ALTER TABLE score ADD CONSTRAINT score_status_check
         CHECK (status IN ('DRAFT', 'IN_REVIEW', 'APPROVED', 'REJECTED', 'ARCHIVED'));
     `)
-    schemaEnsured = true
-    console.log("✅ [Score Schema] Columnas y restricciones de Score verificadas con éxito.")
   } catch (err: any) {
-    console.warn("⚠️ [ensureScoreSchema] Advertencia al verificar esquema de Score:", err.message)
+    console.warn("⚠️ [ensureScoreSchema] Advertencia en constraint score_status_check:", err.message)
+  }
+
+  if (columnsOk) {
+    schemaEnsured = true
+    console.log("✅ [Score Schema] Columnas y restricciones de Score y Composer verificadas con éxito.")
   }
 }
 

@@ -2,6 +2,7 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { Client } from "pg"
 import { getAdminAndModeratorEmailsFromDB } from "../../../../lib/admin-recipient-service"
 import { resolveBilingualPair } from "../../../../lib/auto-translate"
+import { connectPgClient, ensureScoreSchema } from "../../../../lib/score-db-helper"
 import {
   sendEmail,
   generateComposerProfileUpdatedAdminNotificationHTML,
@@ -13,27 +14,10 @@ import {
 
 export const AUTHENTICATE = false
 
-function getPgClient() {
-  return new Client({
-    connectionString: process.env.DATABASE_URL || "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db"
-  })
-}
-
-async function ensureComposerColumns(client: Client) {
-  try {
-    await client.query(`
-      ALTER TABLE composer ADD COLUMN IF NOT EXISTS birth_date text;
-      ALTER TABLE composer ADD COLUMN IF NOT EXISTS death_date text;
-      ALTER TABLE composer ADD COLUMN IF NOT EXISTS terms_accepted boolean DEFAULT false;
-    `);
-  } catch (err: any) {
-    console.warn("⚠️ [ensureComposerColumns]:", err.message);
-  }
-}
-
 // 1. GET: Consultar información completa del perfil del compositor
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  const client = getPgClient()
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
+  let client: Client | null = null
   try {
     const { id, email } = req.query as Record<string, string>
 
@@ -44,8 +28,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       })
     }
 
-    await client.connect()
-    await ensureComposerColumns(client)
+    client = await connectPgClient()
+    await ensureScoreSchema(client)
 
     const query = `
       SELECT 
@@ -117,13 +101,13 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       error: error.message,
     })
   } finally {
-    await client.end().catch(() => {})
+    if (client) await client.end().catch(() => {})
   }
 }
 
 // 2. PUT: Actualizar perfil de compositor y datos bancarios (con opción submit_for_review)
 export async function PUT(req: MedusaRequest, res: MedusaResponse) {
-  const client = getPgClient()
+  let client: Client | null = null
   try {
     const {
       id,
@@ -150,8 +134,8 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
       })
     }
 
-    await client.connect()
-    await ensureComposerColumns(client)
+    client = await connectPgClient()
+    await ensureScoreSchema(client)
 
     // 1. Obtener ID y estado actual del compositor
     let composerId = id
@@ -395,6 +379,6 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
       error: error.message,
     })
   } finally {
-    await client.end().catch(() => {})
+    if (client) await client.end().catch(() => {})
   }
 }

@@ -1,16 +1,8 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { Client } from "pg"
-import { ensureScoreSchema } from "../../../../lib/score-db-helper"
+import { connectPgClient, ensureScoreSchema } from "../../../../lib/score-db-helper"
 
 export const AUTHENTICATE = false
-
-function getPgClient() {
-  return new Client({
-    connectionString:
-      process.env.DATABASE_URL ||
-      "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db",
-  })
-}
 
 async function autoTranslateEsToEn(text: string): Promise<string | null> {
   if (!text.trim()) return null
@@ -38,9 +30,9 @@ async function handleEditorialUpdate(req: MedusaRequest, res: MedusaResponse) {
   const { id } = req.params
   const body = (req.body as Record<string, any>) || {}
 
-  const client = getPgClient()
+  let client: Client | null = null
   try {
-    await client.connect()
+    client = await connectPgClient()
     await ensureScoreSchema(client)
 
     const existingRes = await client.query(
@@ -135,7 +127,7 @@ async function handleEditorialUpdate(req: MedusaRequest, res: MedusaResponse) {
       error: error.message,
     })
   } finally {
-    await client.end().catch(() => {})
+    if (client) await client.end().catch(() => {})
   }
 }
 

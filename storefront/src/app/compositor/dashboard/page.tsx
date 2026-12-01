@@ -357,27 +357,36 @@ function CompositorDashboardContent() {
     }
   }, [searchParams]);
 
-  // Cargar partituras reales y finanzas reales del compositor desde PostgreSQL
+  // Cargar partituras reales y finanzas reales del compositor desde PostgreSQL (independientes para que un fallo en pagos jamás oculte las partituras)
   const loadComposerData = async (silent = false) => {
     if (!composer?.id && !composer?.email) {
       if (!silent) setLoadingScores(false);
       return;
     }
+    if (!silent) setLoadingScores(true);
     try {
-      if (!silent) setLoadingScores(true);
       const composerIdOrEmail = composer.id || composer.email;
-      const [scoresData, payoutsData] = await Promise.all([
+      const [scoresResult, payoutsResult] = await Promise.allSettled([
         getComposerScoresApi(composer.id, undefined, composer.email),
         getComposerPayoutsApi(composerIdOrEmail),
       ]);
-      setScores(Array.isArray(scoresData) ? scoresData : []);
-      if (payoutsData && payoutsData.success) {
-        if (payoutsData.summary) {
-          setFinancialSummary(payoutsData.summary);
+
+      if (scoresResult.status === "fulfilled") {
+        const list = Array.isArray(scoresResult.value) ? scoresResult.value : [];
+        setScores(list);
+      } else {
+        console.warn("Error cargando partituras del compositor:", scoresResult.reason);
+      }
+
+      if (payoutsResult.status === "fulfilled" && payoutsResult.value && payoutsResult.value.success) {
+        if (payoutsResult.value.summary) {
+          setFinancialSummary(payoutsResult.value.summary);
         }
-        if (payoutsData.composer?.commissionPercentage !== undefined) {
-          setCommissionPercentage(payoutsData.composer.commissionPercentage);
+        if (payoutsResult.value.composer?.commissionPercentage !== undefined) {
+          setCommissionPercentage(payoutsResult.value.composer.commissionPercentage);
         }
+      } else if (payoutsResult.status === "rejected") {
+        console.warn("Aviso cargando liquidaciones del compositor:", payoutsResult.reason);
       }
     } catch (err) {
       console.warn("Error cargando datos del panel del compositor:", err);
@@ -699,13 +708,27 @@ function CompositorDashboardContent() {
               </p>
             </div>
 
-            <Link
-              href="/compositor/dashboard/partituras/nueva"
-              className="px-5 py-3 bg-[#FBB03B] hover:bg-[#e09b2e] text-[#111C2D] font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-md transition font-montserrat flex items-center justify-center gap-2 shrink-0"
-            >
-              <span className="material-symbols-outlined text-lg">add_circle</span>
-              {t("dashboard.upload_score_btn", "Subir Nueva Partitura")}
-            </Link>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => loadComposerData(false)}
+                disabled={loadingScores}
+                className="px-4 py-3 bg-[#F0F3FF] hover:bg-slate-200/70 text-[#111C2D] font-bold text-xs rounded-xl transition font-montserrat flex items-center justify-center gap-1.5 border border-black/5 cursor-pointer disabled:opacity-60"
+                title={isEn ? "Refresh scores list" : "Actualizar lista de partituras"}
+              >
+                <span className={`material-symbols-outlined text-base text-[#0071BC] ${loadingScores ? "animate-spin" : ""}`}>
+                  refresh
+                </span>
+                <span>{isEn ? "Refresh" : "Actualizar"}</span>
+              </button>
+              <Link
+                href="/compositor/dashboard/partituras/nueva"
+                className="px-5 py-3 bg-[#FBB03B] hover:bg-[#e09b2e] text-[#111C2D] font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-md transition font-montserrat flex items-center justify-center gap-2 shrink-0"
+              >
+                <span className="material-symbols-outlined text-lg">add_circle</span>
+                {t("dashboard.upload_score_btn", "Subir Nueva Partitura")}
+              </Link>
+            </div>
           </div>
 
           {/* Toolbar de Búsqueda y Filtros */}
@@ -826,6 +849,8 @@ function CompositorDashboardContent() {
                               ? (isEn ? "Published" : "Publicadas")
                               : scoreFilter === "revision"
                               ? (isEn ? "In Review" : "En Revisión")
+                              : scoreFilter === "despublicadas"
+                              ? (isEn ? "Unpublished" : "Despublicadas")
                               : (isEn ? "With Observations" : "Con Observaciones")}
                           </span>
                         </span>

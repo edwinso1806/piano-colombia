@@ -2,6 +2,7 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { SCORE_MODULE } from "../../../../../modules/score"
 import { COMPOSER_MODULE } from "../../../../../modules/composer"
 import { Client } from "pg"
+import { connectPgClient } from "../../../../../lib/score-db-helper"
 import {
   sendEmail,
   generateScoreApprovedHTML,
@@ -10,14 +11,6 @@ import {
 } from "../../../../../lib/resend-mailer"
 
 export const AUTHENTICATE = false
-
-function getPgClient() {
-  return new Client({
-    connectionString:
-      process.env.DATABASE_URL ||
-      "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db",
-  })
-}
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const { id } = req.params
@@ -36,9 +29,9 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     console.warn("⚠️ [APPROVE SCORE] retrieveScore omitido, buscando por DB:", err.message)
   }
 
-  const client = getPgClient()
+  let client: Client | null = null
   try {
-    await client.connect()
+    client = await connectPgClient()
 
     if (!existingScore) {
       const sRes = await client.query(
@@ -51,7 +44,6 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     }
 
     if (!existingScore) {
-      await client.end().catch(() => {})
       return res.status(404).json({
         success: false,
         message: `Partitura con identificador "${id}" no encontrada.`,
@@ -85,7 +77,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   } catch (dbErr: any) {
     console.warn("⚠️ [APPROVE SCORE] Error en consulta SQL auxiliar:", dbErr.message)
   } finally {
-    await client.end().catch(() => {})
+    if (client) await client.end().catch(() => {})
   }
 
   if (!composerData && existingScore?.composer_id) {
@@ -112,9 +104,9 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     })
   } catch (updateErr: any) {
     console.warn("⚠️ [APPROVE SCORE] updateScores falló, ejecutando UPDATE directo en PostgreSQL:", updateErr.message)
-    const updateClient = getPgClient()
+    let updateClient: Client | null = null
     try {
-      await updateClient.connect()
+      updateClient = await connectPgClient()
       const uRes = await updateClient.query(
         "UPDATE score SET status = 'APPROVED', rejection_notes = NULL, unpublish_reason = NULL, unpublished_at = NULL, unpublished_by = NULL, updated_at = NOW() WHERE id = $1 RETURNING *;",
         [existingScore.id]
@@ -128,7 +120,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
         error: sqlErr.message,
       })
     } finally {
-      await updateClient.end().catch(() => {})
+      if (updateClient) await updateClient.end().catch(() => {})
     }
   }
 

@@ -2,7 +2,7 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { SCORE_MODULE } from "../../../../../modules/score"
 import { COMPOSER_MODULE } from "../../../../../modules/composer"
 import { Client } from "pg"
-import { ensureScoreSchema, countScoreSales } from "../../../../../lib/score-db-helper"
+import { connectPgClient, ensureScoreSchema, countScoreSales } from "../../../../../lib/score-db-helper"
 import {
   sendEmail,
   generateScoreUnpublishedByAdminNotificationHTML,
@@ -12,14 +12,6 @@ import {
 } from "../../../../../lib/resend-mailer"
 
 export const AUTHENTICATE = false
-
-function getPgClient() {
-  return new Client({
-    connectionString:
-      process.env.DATABASE_URL ||
-      "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db",
-  })
-}
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const { id } = req.params
@@ -34,9 +26,9 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   let emailDispatched = false
   let recipientEmail = ""
 
-  const client = getPgClient()
+  let client: Client | null = null
   try {
-    await client.connect()
+    client = await connectPgClient()
     await ensureScoreSchema(client)
 
     // 1. Obtener partitura en PostgreSQL
@@ -104,7 +96,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       error: dbErr.message,
     })
   } finally {
-    await client.end().catch(() => {})
+    if (client) await client.end().catch(() => {})
   }
 
   // 5. Intentar sincronizar con ScoreModuleService si está disponible

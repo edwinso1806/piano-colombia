@@ -1,22 +1,14 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { Client } from "pg"
-import { ensureScoreSchema } from "../../../lib/score-db-helper"
+import { connectPgClient, ensureScoreSchema } from "../../../lib/score-db-helper"
 
 export const AUTHENTICATE = false
 
-function getPgClient() {
-  return new Client({
-    connectionString:
-      process.env.DATABASE_URL ||
-      "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db",
-  })
-}
-
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
-  const client = getPgClient()
+  let client: Client | null = null
   try {
-    await client.connect()
+    client = await connectPgClient()
     await ensureScoreSchema(client)
 
     const { status, limit = 200, offset = 0 } = req.query as Record<string, any>
@@ -104,6 +96,6 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       error: error.message,
     })
   } finally {
-    await client.end().catch(() => {})
+    if (client) await client.end().catch(() => {})
   }
 }
