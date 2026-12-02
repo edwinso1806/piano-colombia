@@ -57,6 +57,19 @@ export default function CheckoutPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [downloadToken, setDownloadToken] = useState<string | null>(null);
   const [lastReference, setLastReference] = useState<string>("");
+  const [completedOrder, setCompletedOrder] = useState<{
+    items: { id: string; title: string; composer: string; quantity: number }[];
+    buyerName: string;
+    buyerEmail: string;
+    buyerLegalIdType: string;
+    buyerLegalId: string;
+    buyerPhone: string;
+    reference: string;
+    transactionId?: string;
+    paymentMethod: string;
+    language: string;
+    totalCOP: number;
+  } | null>(null);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" } | null>(null);
 
@@ -109,7 +122,13 @@ export default function CheckoutPage() {
       const blobUrl = window.URL.createObjectURL(blob);
       const tempLink = document.createElement("a");
       tempLink.href = blobUrl;
-      tempLink.download = `PianoColombia_Partitura_Estampada.pdf`;
+      const primaryTitle = completedOrder?.items?.[0]?.title || "Partitura";
+      const safeFileTitle = primaryTitle
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9_-]+/g, "_")
+        .replace(/^_|_$/g, "");
+      tempLink.download = `PianoColombia_${safeFileTitle || "Partitura"}_Estampada.pdf`;
       document.body.appendChild(tempLink);
       tempLink.click();
       document.body.removeChild(tempLink);
@@ -195,14 +214,62 @@ export default function CheckoutPage() {
         score_id: item.score.id,
         score_slug: item.score.slug,
         title: item.score.title,
+        composer: item.score.composer,
         quantity: Math.max(1, item.quantity || 1),
       }))
     : [{
         score_id: defaultScore.id,
         score_slug: defaultScore.slug,
         title: defaultScore.title,
+        composer: defaultScore.composer,
         quantity: 1,
       }];
+
+  const buildOrderSnapshot = (
+    reference: string,
+    transactionId?: string,
+    backendItems?: { id?: string; title?: string; composer?: string; quantity?: number }[],
+    fallbackTitle?: string,
+    fallbackComposer?: string
+  ) => {
+    const items =
+      Array.isArray(backendItems) && backendItems.length > 0
+        ? backendItems.map((it, idx) => ({
+            id: it.id || `item_${idx}`,
+            title: it.title || fallbackTitle || activeItem.title,
+            composer: it.composer || fallbackComposer || activeItem.composer,
+            quantity: Math.max(1, Number(it.quantity) || 1),
+          }))
+        : cart.length > 0
+        ? cart.map((item) => ({
+            id: item.score.id,
+            title: item.score.title,
+            composer: item.score.composer,
+            quantity: Math.max(1, item.quantity || 1),
+          }))
+        : [
+            {
+              id: activeItem.id,
+              title: fallbackTitle || activeItem.title,
+              composer: fallbackComposer || activeItem.composer,
+              quantity: 1,
+            },
+          ];
+
+    return {
+      items,
+      buyerName: customerName.trim(),
+      buyerEmail: customerEmail.trim(),
+      buyerLegalIdType: customerLegalIdType,
+      buyerLegalId: customerLegalId.trim(),
+      buyerPhone: customerPhone.trim(),
+      reference,
+      transactionId,
+      paymentMethod: wompiMethod,
+      language: language.toUpperCase(),
+      totalCOP: displayTotalCOP,
+    };
+  };
 
   // Validar datos antes del pago
   const validateForm = () => {
@@ -343,10 +410,21 @@ export default function CheckoutPage() {
       });
 
       if (chargeResult.success) {
-        setLastReference(chargeResult.reference);
+        const refFinal = chargeResult.reference || `PC-${Date.now()}`;
+        setLastReference(refFinal);
         setDownloadToken(chargeResult.download_token);
+        setCompletedOrder(
+          buildOrderSnapshot(
+            refFinal,
+            chargeResult.transaction_id,
+            chargeResult.purchased_items,
+            chargeResult.score_title,
+            chargeResult.composer_name
+          )
+        );
         clearCart();
         setIsSuccess(true);
+        window.scrollTo({ top: 0, behavior: "smooth" });
         showAlert({
           type: "success",
           title: isEn ? "Payment Approved" : "¡Pago Aprobado con Éxito!",
@@ -524,6 +602,15 @@ export default function CheckoutPage() {
     if (res.download_token) {
       setDownloadToken(res.download_token);
     }
+    setCompletedOrder(
+      buildOrderSnapshot(
+        reference,
+        transactionId,
+        res.purchased_items,
+        res.score_title,
+        res.composer_name
+      )
+    );
     clearCart();
     setIsSuccess(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -591,17 +678,40 @@ export default function CheckoutPage() {
                 {isEn ? "Incorporated Legal PDF License Watermark:" : "Estampa Legal de Licencia Incorporada en el PDF:"}
               </span>
               <div className="p-4 bg-white rounded-xl border border-black/5 font-mono text-[11px] text-[#4C4546] space-y-1.5 shadow-2xs">
-                <p className="text-[#111C2D] font-bold">
-                  {isEn ? "Work:" : "Obra:"} {activeItem.title} — {activeItem.composer}
-                </p>
+                {completedOrder && completedOrder.items.length > 1 ? (
+                  <div className="text-[#111C2D] font-bold space-y-0.5">
+                    <p>{isEn ? `Works (${completedOrder.items.length}):` : `Obras (${completedOrder.items.length}):`}</p>
+                    <ul className="pl-3 space-y-0.5 font-semibold">
+                      {completedOrder.items.map((item) => (
+                        <li key={item.id}>
+                          • {item.title} — {item.composer}{item.quantity > 1 ? ` (x${item.quantity})` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <p className="text-[#111C2D] font-bold">
+                    {isEn ? "Work:" : "Obra:"}{" "}
+                    {completedOrder?.items?.[0]?.title || activeItem.title} —{" "}
+                    {completedOrder?.items?.[0]?.composer || activeItem.composer}
+                    {completedOrder?.items?.[0]?.quantity && completedOrder.items[0].quantity > 1
+                      ? ` (x${completedOrder.items[0].quantity})`
+                      : ""}
+                  </p>
+                )}
                 <p className="text-[#0071BC] font-semibold">
-                  {isEn ? "Licensed to:" : "Licenciado a:"} {customerName} ({customerEmail}) · {customerLegalIdType}: {customerLegalId} · Tel: {customerPhone}
+                  {isEn ? "Licensed to:" : "Licenciado a:"}{" "}
+                  {completedOrder?.buyerName || customerName} ({completedOrder?.buyerEmail || customerEmail}) ·{" "}
+                  {completedOrder?.buyerLegalIdType || customerLegalIdType}: {completedOrder?.buyerLegalId || customerLegalId} · Tel:{" "}
+                  {completedOrder?.buyerPhone || customerPhone}
                 </p>
                 <p>
-                  {isEn ? "Gateway:" : "Pasarela:"} Wompi API Gateway (Bancolombia) | Ref: {lastReference || `WMP-${Date.now().toString().slice(-8)}`}
+                  {isEn ? "Gateway:" : "Pasarela:"} Wompi API Gateway (Bancolombia) | Ref:{" "}
+                  {completedOrder?.reference || lastReference || `WMP-${Date.now().toString().slice(-8)}`}
                 </p>
                 <p>
-                  {isEn ? "Payment Method:" : "Método:"} {wompiMethod} | {isEn ? "Language:" : "Idioma:"} {language.toUpperCase()}
+                  {isEn ? "Payment Method:" : "Método:"} {completedOrder?.paymentMethod || wompiMethod} |{" "}
+                  {isEn ? "Language:" : "Idioma:"} {completedOrder?.language || language.toUpperCase()}
                 </p>
                 <p className="text-emerald-700 font-bold">
                   {isEn ? "Status: Transaction Approved (00 - Success)" : "Estado: Transacción Aprobada (00 - Exitosa)"}

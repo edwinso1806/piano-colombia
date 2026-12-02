@@ -221,8 +221,12 @@ export default function CompositorDetailClient({ composer }: CompositorDetailCli
                     <span className="text-xs px-2.5 py-1 bg-[#F0F3FF] text-[#111C2D] rounded-full font-bold">
                       {difficultyLabel}
                     </span>
-                    <span className="text-sm font-extrabold text-[#111C2D] font-montserrat">
-                      ${Number(score.price_cop || 45000).toLocaleString("es-CO")} COP
+                    <span className="text-sm font-extrabold font-montserrat">
+                      {Number(score.price_cop ?? 45000) === 0 ? (
+                        <span className="text-emerald-700">{isEn ? "Free ($0 COP)" : "Gratis ($0 COP)"}</span>
+                      ) : (
+                        <span className="text-[#111C2D]">${Number(score.price_cop ?? 45000).toLocaleString("es-CO")} COP</span>
+                      )}
                     </span>
                   </div>
                   <h3 className="text-lg font-bold font-montserrat text-[#111C2D] mb-1 group-hover:text-[#0071BC] transition-colors">
@@ -244,19 +248,30 @@ export default function CompositorDetailClient({ composer }: CompositorDetailCli
                           composer: composerName,
                           category: score.genre || "Piano Solo",
                           level: score.difficulty || "Intermedio",
-                          priceCOP: Number(score.price_cop || 45000),
-                          priceUSD: Number(score.price_usd || 12),
+                          priceCOP: Number(score.price_cop ?? 45000),
+                          priceUSD: Number(score.price_cop ?? 45000) === 0 ? 0 : Number(score.price_usd ?? 12),
                           description: score.description_es || score.description || "",
                         }}
                         variant="icon"
                       />
-                      <Link
-                        href={`/partitura/${score.slug}`}
-                        className="text-xs font-extrabold px-4 py-2 bg-[#FBB03B] hover:bg-[#e09b2d] text-[#111C2D] rounded-xl transition font-montserrat flex items-center gap-1 shadow-xs"
-                      >
-                        {t("store.view_score", "Ver Partitura")}{" "}
-                        <span className="material-symbols-outlined text-sm">arrow_forward</span>
-                      </Link>
+                      {Number(score.price_cop ?? 45000) === 0 ? (
+                        <a
+                          href={`/api/free-download/${encodeURIComponent(score.slug || score.id)}`}
+                          download
+                          className="text-xs font-extrabold px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition font-montserrat flex items-center gap-1 shadow-xs"
+                        >
+                          <span className="material-symbols-outlined text-sm">download</span>
+                          <span>{isEn ? "Download PDF" : "Descargar PDF"}</span>
+                        </a>
+                      ) : (
+                        <Link
+                          href={`/partitura/${score.slug}`}
+                          className="text-xs font-extrabold px-4 py-2 bg-[#FBB03B] hover:bg-[#e09b2d] text-[#111C2D] rounded-xl transition font-montserrat flex items-center gap-1 shadow-xs"
+                        >
+                          {t("store.view_score", "Ver Partitura")}{" "}
+                          <span className="material-symbols-outlined text-sm">arrow_forward</span>
+                        </Link>
+                      )}
                     </div>
                   </div>
                 </div>

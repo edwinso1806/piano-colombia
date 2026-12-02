@@ -12,6 +12,7 @@ import {
 } from "../../../../lib/resend-mailer"
 import { Client } from "pg"
 import crypto from "crypto"
+import { connectPgClient } from "../../../../lib/score-db-helper"
 
 export const AUTHENTICATE = false
 
@@ -151,18 +152,17 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
 
       // Consultar límite configurado en plataforma desde el CMS
       let maxDownloadsAllowed = 5
+      let pgClient: Client | null = null
       try {
-        const pgClient = new Client({
-          connectionString: process.env.DATABASE_URL || "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db"
-        })
-        await pgClient.connect()
+        pgClient = await connectPgClient()
         const limitRes = await pgClient.query("SELECT value FROM platform_settings WHERE key = 'max_downloads_per_purchase' LIMIT 1;")
         if (limitRes.rows.length > 0 && limitRes.rows[0].value) {
           maxDownloadsAllowed = parseInt(limitRes.rows[0].value, 10) || 5
         }
-        await pgClient.end()
       } catch {
         maxDownloadsAllowed = 5
+      } finally {
+        if (pgClient) await pgClient.end().catch(() => {})
       }
 
       const buyerLang = extractLanguage(req)
@@ -180,6 +180,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       let primaryDownloadToken = ""
       let primaryScoreTitle = "Partitura Piano Colombia"
       let primaryComposerName = "Maestro Colombiano"
+      const purchasedItemsSummary: { id: string; title: string; composer: string; quantity: number }[] = []
       const soldComposersMap = new Map<string, { email: string; composerName: string; artisticName: string; scoreTitle: string; priceCop: number; lang: "es" | "en" }>()
 
       for (const item of rawItems) {
@@ -187,23 +188,32 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
         const itemId = item.score_id || scoreId
         const qty = Math.max(1, Number(item.quantity) || 1)
 
-        // Buscar información de la partitura y compositor
-        const scores = await scoreModuleService.listScores({ slug: itemSlug }, { take: 1 })
-        const score = scores && scores.length > 0 ? scores[0] : null
-        let composerName = "Maestro Colombiano"
+        // Buscar información real de la partitura por ID primero y luego por slug
+        let score: any = null
+        if (itemId) {
+          const byId = await scoreModuleService.listScores({ id: itemId }, { take: 1 }).catch(() => [])
+          if (byId && byId.length > 0) score = byId[0]
+        }
+        if (!score && itemSlug) {
+          const bySlug = await scoreModuleService.listScores({ slug: itemSlug }, { take: 1 }).catch(() => [])
+          if (bySlug && bySlug.length > 0) score = bySlug[0]
+        }
+
+        const resolvedTitle = score?.title || item.title || "Partitura Piano Colombia"
+        let composerName = item.composer || "Maestro Colombiano"
 
         if (score?.composer_id) {
           const composers = await composerModuleService.listComposers({ id: score.composer_id }, { take: 1 })
           if (composers && composers.length > 0) {
             const comp = composers[0]
-            composerName = comp.artistic_name || `${comp.first_name} ${comp.last_name}`
+            composerName = comp.artistic_name || `${comp.first_name} ${comp.last_name}`.trim() || composerName
             if (comp.email) {
               const compKey = `${comp.id}_${score.id || itemSlug}`
               soldComposersMap.set(compKey, {
                 email: comp.email,
                 composerName: `${comp.first_name || ""} ${comp.last_name || ""}`.trim() || composerName,
                 artisticName: comp.artistic_name || composerName,
-                scoreTitle: score.title || item.title || "Partitura Piano Colombia",
+                scoreTitle: resolvedTitle,
                 priceCop: Number(score.price_cop) || Math.round(amountInCents / 100),
                 lang: (comp as any).preferred_language === "en" ? "en" : "es",
               })
@@ -211,8 +221,15 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
           }
         }
 
+        purchasedItemsSummary.push({
+          id: score?.id || itemId || itemSlug,
+          title: resolvedTitle,
+          composer: composerName,
+          quantity: qty,
+        })
+
         if (!primaryScoreTitle || primaryScoreTitle === "Partitura Piano Colombia") {
-          primaryScoreTitle = score?.title || item.title || "Partitura Piano Colombia"
+          primaryScoreTitle = resolvedTitle
           primaryComposerName = composerName
         }
 
@@ -227,7 +244,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
             order_id: reference,
             customer_id: customerEmail,
             score_id: score?.id || itemId || "score_default",
-            score_title: score?.title || item.title || "Partitura Piano Colombia",
+            score_title: resolvedTitle,
             composer_name: composerName,
             download_token: downloadToken,
             download_count: 0,
@@ -293,6 +310,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
         download_url: downloadUrl,
         score_title: primaryScoreTitle,
         composer_name: primaryComposerName,
+        purchased_items: purchasedItemsSummary,
         message: "Payment successfully approved and licenses issued.",
       })
     } else {

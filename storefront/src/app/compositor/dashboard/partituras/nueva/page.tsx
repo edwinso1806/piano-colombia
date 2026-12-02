@@ -187,8 +187,8 @@ export default function NuevaPartituraPage() {
 
   const commissionPct = legalData?.default_commission_percentage ?? 20;
   const fixedFeeCOP = legalData?.default_commission_fixed_cop ?? 0;
-  const commission = Math.min(priceCOP, Math.round(priceCOP * (commissionPct / 100)) + fixedFeeCOP);
-  const netEarnings = Math.max(0, priceCOP - commission);
+  const commission = priceCOP <= 0 ? 0 : Math.min(priceCOP, Math.round(priceCOP * (commissionPct / 100)) + fixedFeeCOP);
+  const netEarnings = priceCOP <= 0 ? 0 : Math.max(0, priceCOP - commission);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -292,8 +292,8 @@ export default function NuevaPartituraPage() {
         composer_name: composer?.artistic_name || (composer?.first_name ? `${composer.first_name} ${composer.last_name || ""}`.trim() : "Compositor"),
         genre: category || "Pasillo",
         difficulty: difficulty || "",
-        price_cop: priceCOP,
-        price_usd: priceUSD || Math.round(priceCOP / usdRate) || 12,
+        price_cop: Math.max(0, priceCOP),
+        price_usd: priceCOP <= 0 ? 0 : (priceUSD || Math.round(priceCOP / usdRate) || 12),
         audio_preview_url: audioLink || null,
         description: description || null,
         instrumentation: instrumentation.trim(),
@@ -695,6 +695,39 @@ export default function NuevaPartituraPage() {
             </div>
 
             <div className="space-y-6">
+              {/* Opción rápida para obras de dominio público / gratuitas ($0) */}
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs">
+                <div className="flex items-center gap-2 text-emerald-900">
+                  <span className="material-symbols-outlined text-base text-emerald-600">public</span>
+                  <span>
+                    {language === "en"
+                      ? "Public domain or free score? You can set the price to $0 COP."
+                      : "¿Partitura gratuita o de dominio público? Puedes fijar el precio en $0 COP."}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (priceCOP === 0) {
+                      setPriceCOP(45000);
+                      setPriceUSD(convertCopToUsd(45000, usdRate));
+                    } else {
+                      setPriceCOP(0);
+                      setPriceUSD(0);
+                    }
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold font-montserrat transition cursor-pointer ${
+                    priceCOP === 0
+                      ? "bg-emerald-600 text-white shadow-2xs"
+                      : "bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-100"
+                  }`}
+                >
+                  {priceCOP === 0
+                    ? (language === "en" ? "✓ Free / Public Domain ($0)" : "✓ Gratis / Dominio Público ($0)")
+                    : (language === "en" ? "Set as Free ($0)" : "Poner Gratis ($0 COP)")}
+                </button>
+              </div>
+
               {/* Inputs de Precio Bilingües con Conversión en Vivo */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Input COP (Moneda Base Colombia) */}
@@ -720,10 +753,10 @@ export default function NuevaPartituraPage() {
                     <input
                       type="number"
                       step="any"
-                      min={1000}
-                      value={priceCOP === 0 ? "" : priceCOP}
+                      min={0}
+                      value={priceCOP}
                       onChange={handleCopInputChange}
-                      placeholder="45000"
+                      placeholder="0"
                       className="w-full text-base font-bold text-[#111C2D] rounded-xl border border-black/10 bg-white pl-8 pr-14 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#0071BC] transition-colors font-mono"
                     />
                     <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-xs font-bold text-[#4C4546]">
@@ -731,9 +764,11 @@ export default function NuevaPartituraPage() {
                     </div>
                   </div>
                   <span className="text-[10px] text-[#4C4546] font-medium block mt-1.5">
-                    {language === "en"
-                      ? `≈ $${priceUSD.toFixed(2)} USD (Auto-converted via live TRM)`
-                      : `≈ $${priceUSD.toFixed(2)} USD (Calculado en vivo vía servicio TRM)`}
+                    {priceCOP === 0
+                      ? (language === "en" ? "Free download / Public Domain ($0 USD)" : "Descarga gratuita / Dominio público ($0 USD)")
+                      : (language === "en"
+                          ? `≈ $${priceUSD.toFixed(2)} USD (Auto-converted via live TRM)`
+                          : `≈ $${priceUSD.toFixed(2)} USD (Calculado en vivo vía servicio TRM)`)}
                   </span>
                 </div>
 
@@ -760,10 +795,10 @@ export default function NuevaPartituraPage() {
                     <input
                       type="number"
                       step="any"
-                      min={0.5}
-                      value={priceUSD === 0 ? "" : priceUSD}
+                      min={0}
+                      value={priceUSD}
                       onChange={handleUsdInputChange}
-                      placeholder="11.50"
+                      placeholder="0"
                       className="w-full text-base font-bold text-[#111C2D] rounded-xl border border-black/10 bg-white pl-8 pr-14 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#0071BC] transition-colors font-mono"
                     />
                     <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-xs font-bold text-[#0071BC]">
@@ -771,9 +806,11 @@ export default function NuevaPartituraPage() {
                     </div>
                   </div>
                   <span className="text-[10px] text-[#4C4546] font-medium block mt-1.5">
-                    {language === "en"
-                      ? `≈ $${priceCOP.toLocaleString("es-CO")} COP (Rate: 1 USD = $${usdRate.toLocaleString("es-CO")} COP)`
-                      : `≈ $${priceCOP.toLocaleString("es-CO")} COP (Tasa en vivo: 1 USD = $${usdRate.toLocaleString("es-CO")} COP)`}
+                    {priceUSD === 0
+                      ? (language === "en" ? "Free download / Public Domain ($0 COP)" : "Descarga gratuita / Dominio público ($0 COP)")
+                      : (language === "en"
+                          ? `≈ $${priceCOP.toLocaleString("es-CO")} COP (Rate: 1 USD = $${usdRate.toLocaleString("es-CO")} COP)`
+                          : `≈ $${priceCOP.toLocaleString("es-CO")} COP (Tasa en vivo: 1 USD = $${usdRate.toLocaleString("es-CO")} COP)`)}
                   </span>
                 </div>
               </div>

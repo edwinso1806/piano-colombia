@@ -23,6 +23,8 @@ interface PartituraDetailClientProps {
     level?: string;
     priceCOP: number;
     priceUSD: number;
+    price_cop?: number;
+    price_usd?: number;
     description?: string;
     description_es?: string;
     description_en?: string;
@@ -190,7 +192,7 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
 
   const audioEmbed = getAudioEmbedInfo(score.audio_sample_url);
 
-  const realisticUSD = getRealisticScorePriceUSD(score.priceCOP || 45000, score.priceUSD);
+  const realisticUSD = getRealisticScorePriceUSD(score.priceCOP ?? score.price_cop ?? 45000, score.priceUSD);
 
   const alertTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -215,7 +217,7 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
       composerId: score.composer?.id || "",
       category: (score.genre || score.category || "Piano Solo") as any,
       level: (score.difficulty || score.level || "Intermedio") as any,
-      priceCOP: score.priceCOP || 45000,
+      priceCOP: score.priceCOP ?? score.price_cop ?? 45000,
       priceUSD: realisticUSD,
       slug: score.slug || score.id,
       previewPages: previews,
@@ -669,10 +671,19 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
             <div className="border-t border-b border-black/5 py-4 flex items-center justify-between">
               <div>
                 <span className="text-xs text-[#4C4546] font-medium block">{t("catalog.price", "Precio")}</span>
-                <div className="text-2xl font-black font-montserrat text-[#111C2D]">
-                  ${(score.priceCOP || 45000).toLocaleString("es-CO")} COP{" "}
-                  <span className="text-xs font-semibold text-[#4C4546]">(${realisticUSD} USD)</span>
-                </div>
+                {(score.priceCOP ?? score.price_cop ?? 45000) === 0 ? (
+                  <div className="text-2xl font-black font-montserrat text-emerald-700">
+                    {isEn ? "Free" : "Gratis"}{" "}
+                    <span className="text-xs font-semibold text-emerald-600">
+                      ($0 COP · {isEn ? "Public Domain" : "Dominio Público"})
+                    </span>
+                  </div>
+                ) : (
+                  <div className="text-2xl font-black font-montserrat text-[#111C2D]">
+                    ${(score.priceCOP ?? score.price_cop ?? 45000).toLocaleString("es-CO")} COP{" "}
+                    <span className="text-xs font-semibold text-[#4C4546]">(${realisticUSD} USD)</span>
+                  </div>
+                )}
               </div>
               <span className="text-xs px-3 py-1.5 bg-[#FBB03B]/20 text-[#111C2D] border border-[#FBB03B]/40 rounded-full font-extrabold font-montserrat">
                 {difficultyLabel}
@@ -713,62 +724,75 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
               </div>
             )}
 
-            {/* Botones de Compra y Carrito */}
+            {/* Botones de Compra y Carrito (o Descarga Directa si es Gratuita / Dominio Público) */}
             <div className="space-y-3 pt-2">
-              <button
-                type="button"
-                disabled={isAddingToCart || isAlertActive}
-                onClick={handleAddToCart}
-                className={`w-full py-3.5 text-center font-extrabold text-xs uppercase tracking-wider rounded-xl transition-all duration-300 shadow-sm font-montserrat flex items-center justify-center gap-2 border ${
-                  isAlertActive
-                    ? "bg-emerald-600 text-white border-emerald-600 opacity-95 cursor-not-allowed scale-[0.99]"
-                    : isAddingToCart
-                    ? "bg-[#0071BC] text-white border-[#0071BC] opacity-85 cursor-wait"
-                    : "bg-[#0071BC] hover:bg-[#005a96] text-white border-[#0071BC] cursor-pointer active:scale-95"
-                }`}
-              >
-                {isAddingToCart ? (
-                  <>
-                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                    <span>{isEn ? "Adding to Cart..." : "Agregando al Carrito..."}</span>
-                  </>
-                ) : isAlertActive ? (
-                  <>
-                    <span className="material-symbols-outlined text-base">check_circle</span>
-                    <span>{isEn ? "Added to Cart" : "Agregado al Carrito"}</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="material-symbols-outlined text-base">add_shopping_cart</span>
-                    <span>{t("catalog.add_to_cart", "Añadir al Carrito")}</span>
-                  </>
-                )}
-              </button>
+              {(score.priceCOP ?? score.price_cop ?? 45000) === 0 ? (
+                <a
+                  href={`/api/free-download/${encodeURIComponent(score.slug || score.id)}`}
+                  download
+                  className="w-full py-4 text-center font-extrabold text-xs uppercase tracking-wider bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition shadow-md hover:shadow-lg font-montserrat flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-lg">download</span>
+                  <span>{isEn ? "Download Free PDF" : "Descargar PDF Gratis"}</span>
+                </a>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={isAddingToCart || isAlertActive}
+                    onClick={handleAddToCart}
+                    className={`w-full py-3.5 text-center font-extrabold text-xs uppercase tracking-wider rounded-xl transition-all duration-300 shadow-sm font-montserrat flex items-center justify-center gap-2 border ${
+                      isAlertActive
+                        ? "bg-emerald-600 text-white border-emerald-600 opacity-95 cursor-not-allowed scale-[0.99]"
+                        : isAddingToCart
+                        ? "bg-[#0071BC] text-white border-[#0071BC] opacity-85 cursor-wait"
+                        : "bg-[#0071BC] hover:bg-[#005a96] text-white border-[#0071BC] cursor-pointer active:scale-95"
+                    }`}
+                  >
+                    {isAddingToCart ? (
+                      <>
+                        <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                        <span>{isEn ? "Adding to Cart..." : "Agregando al Carrito..."}</span>
+                      </>
+                    ) : isAlertActive ? (
+                      <>
+                        <span className="material-symbols-outlined text-base">check_circle</span>
+                        <span>{isEn ? "Added to Cart" : "Agregado al Carrito"}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="material-symbols-outlined text-base">add_shopping_cart</span>
+                        <span>{t("catalog.add_to_cart", "Añadir al Carrito")}</span>
+                      </>
+                    )}
+                  </button>
 
-              <Link
-                href="/checkout"
-                onClick={() => {
-                  addToCart({
-                    id: score.id,
-                    title: score.title,
-                    composer: composerName,
-                    composerId: score.composer?.id || "",
-                    category: (score.genre || score.category || "Piano Solo") as any,
-                    level: (score.difficulty || score.level || "Intermedio") as any,
-                    priceCOP: score.priceCOP || 45000,
-                    priceUSD: realisticUSD,
-                    slug: score.slug || score.id,
-                    previewPages: previews,
-                    mediaUrl: score.audio_sample_url || "",
-                    description: score.description || "",
-                    tags: [],
-                  });
-                }}
-                className="w-full py-3.5 text-center block font-extrabold text-xs uppercase tracking-wider bg-[#FBB03B] hover:bg-[#e09b2d] text-[#111C2D] rounded-xl transition shadow-md hover:shadow-lg font-montserrat flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-base">shopping_bag</span>
-                <span>{t("score.buy_now", "Comprar Ahora & Descargar PDF")}</span>
-              </Link>
+                  <Link
+                    href="/checkout"
+                    onClick={() => {
+                      addToCart({
+                        id: score.id,
+                        title: score.title,
+                        composer: composerName,
+                        composerId: score.composer?.id || "",
+                        category: (score.genre || score.category || "Piano Solo") as any,
+                        level: (score.difficulty || score.level || "Intermedio") as any,
+                        priceCOP: score.priceCOP ?? score.price_cop ?? 45000,
+                        priceUSD: realisticUSD,
+                        slug: score.slug || score.id,
+                        previewPages: previews,
+                        mediaUrl: score.audio_sample_url || "",
+                        description: score.description || "",
+                        tags: [],
+                      });
+                    }}
+                    className="w-full py-3.5 text-center block font-extrabold text-xs uppercase tracking-wider bg-[#FBB03B] hover:bg-[#e09b2d] text-[#111C2D] rounded-xl transition shadow-md hover:shadow-lg font-montserrat flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-base">shopping_bag</span>
+                    <span>{t("score.buy_now", "Comprar Ahora & Descargar PDF")}</span>
+                  </Link>
+                </>
+              )}
               
               <SaveScoreButton
                 score={{
@@ -778,7 +802,7 @@ export default function PartituraDetailClient({ score }: PartituraDetailClientPr
                   composer: composerName,
                   category: score.genre || score.category || "Piano Solo",
                   level: score.difficulty || score.level || "Intermedio",
-                  priceCOP: score.priceCOP || 45000,
+                  priceCOP: score.priceCOP ?? score.price_cop ?? 45000,
                   priceUSD: realisticUSD,
                 }}
                 variant="button"

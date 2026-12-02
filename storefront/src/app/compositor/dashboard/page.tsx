@@ -61,7 +61,7 @@ function CompositorDashboardContent() {
   const [editPriceCOP, setEditPriceCOP] = useState(45000);
   const [editPriceUSD, setEditPriceUSD] = useState(12);
   const [editAudioLink, setEditAudioLink] = useState("");
-  const [editTonality, setEditTonality] = useState("");
+  const [editInstrumentation, setEditInstrumentation] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editPagesCount, setEditPagesCount] = useState(4);
   const [editPdfFile, setEditPdfFile] = useState<File | null>(null);
@@ -169,14 +169,22 @@ function CompositorDashboardContent() {
   }, []);
 
   const openEditModal = (score: any) => {
+    const initialCop = score.price_cop !== undefined && score.price_cop !== null ? Number(score.price_cop) : 45000;
+    const initialUsd =
+      initialCop === 0
+        ? 0
+        : score.price_usd !== undefined && score.price_usd !== null
+        ? Number(score.price_usd)
+        : convertCopToUsd(initialCop, usdRate);
+
     setEditingScore(score);
     setEditTitle(score.title || "");
     setEditCategory(score.genre || "Pasillo");
     setEditDifficulty(score.difficulty || "Intermedio");
-    setEditPriceCOP(score.price_cop || 45000);
-    setEditPriceUSD(score.price_usd || convertCopToUsd(score.price_cop || 45000, usdRate));
+    setEditPriceCOP(initialCop);
+    setEditPriceUSD(initialUsd);
     setEditAudioLink(score.audio_sample_url || score.audio_preview_url || "");
-    setEditTonality(score.tonality || "");
+    setEditInstrumentation(score.instrumentation || "");
     setEditDescription(score.description_es || score.description || "");
     setEditPagesCount(score.pages_count || 4);
     setEditPdfFile(null);
@@ -268,10 +276,10 @@ function CompositorDashboardContent() {
         genre: editCategory,
         difficulty: editDifficulty,
         price_cop: editPriceCOP,
-        price_usd: editPriceUSD,
+        price_usd: editPriceCOP === 0 ? 0 : editPriceUSD,
         audio_preview_url: editAudioLink || null,
         description: editDescription || null,
-        tonality: editTonality || null,
+        instrumentation: editInstrumentation.trim() || null,
         pages_count: editPagesCount,
         preview_images: newPreviews,
         original_pdf_url: masterPdfUrl,
@@ -963,7 +971,9 @@ function CompositorDashboardContent() {
                           </span>
                         </div>
                         <div className="font-mono font-bold text-xs text-[#111C2D] text-right">
-                          ${Number(score.price_cop || 45000).toLocaleString(language === "en" ? "en-US" : "es-CO")} COP
+                          {Number(score.price_cop ?? 45000) === 0
+                            ? (isEn ? "Free ($0 COP)" : "Gratis ($0 COP)")
+                            : `$${Number(score.price_cop ?? 45000).toLocaleString(language === "en" ? "en-US" : "es-CO")} COP`}
                         </div>
                       </div>
 
@@ -1072,7 +1082,11 @@ function CompositorDashboardContent() {
                           </td>
 
                           <td className="py-4 px-6 font-mono font-bold">
-                            <div>${Number(score.price_cop || 45000).toLocaleString(language === "en" ? "en-US" : "es-CO")} COP</div>
+                            <div>
+                              {Number(score.price_cop ?? 45000) === 0
+                                ? (isEn ? "Free ($0 COP)" : "Gratis ($0 COP)")
+                                : `$${Number(score.price_cop ?? 45000).toLocaleString(language === "en" ? "en-US" : "es-CO")} COP`}
+                            </div>
                             {score.price_usd && (
                               <span className="text-[10px] text-[#4C4546]">(${score.price_usd} USD)</span>
                             )}
@@ -1315,7 +1329,7 @@ function CompositorDashboardContent() {
                 </div>
               </div>
 
-              {/* Precios COP y USD con TRM Dinámica */}
+              {/* Precios COP y USD con TRM Dinámica (admite $0 para dominio público) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-bold text-[#111C2D] mb-1 font-montserrat">
@@ -1325,20 +1339,23 @@ function CompositorDashboardContent() {
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-[#4C4546]">$</span>
                     <input
                       type="number"
-                      min={5000}
+                      min={0}
                       max={1000000}
                       step="any"
                       required
                       value={editPriceCOP}
                       onChange={(e) => {
-                        const val = parseFloat(e.target.value) || 0;
+                        const val = Math.max(0, parseFloat(e.target.value) || 0);
                         setEditPriceCOP(val);
-                        setEditPriceUSD(convertCopToUsd(val, usdRate));
+                        setEditPriceUSD(val === 0 ? 0 : convertCopToUsd(val, usdRate));
                       }}
                       className="w-full pl-7 pr-12 py-2.5 bg-[#F0F3FF] border border-black/5 rounded-xl font-bold font-mono text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
                     />
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 font-bold text-[10px] text-[#4C4546]">COP</span>
                   </div>
+                  <span className="text-[10px] text-[#4C4546] mt-1 block">
+                    Ingresa 0 si es una obra gratuita / de dominio público.
+                  </span>
                 </div>
 
                 <div>
@@ -1349,15 +1366,15 @@ function CompositorDashboardContent() {
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-[#4C4546]">$</span>
                     <input
                       type="number"
-                      min={1}
+                      min={0}
                       max={300}
                       step="any"
                       required
                       value={editPriceUSD}
                       onChange={(e) => {
-                        const val = parseFloat(e.target.value) || 0;
+                        const val = Math.max(0, parseFloat(e.target.value) || 0);
                         setEditPriceUSD(val);
-                        setEditPriceCOP(convertUsdToCop(val, usdRate));
+                        setEditPriceCOP(val === 0 ? 0 : convertUsdToCop(val, usdRate));
                       }}
                       className="w-full pl-7 pr-12 py-2.5 bg-[#F0F3FF] border border-black/5 rounded-xl font-bold font-mono text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
                     />
@@ -1366,24 +1383,24 @@ function CompositorDashboardContent() {
                 </div>
               </div>
 
-              {/* Tonalidad y Muestra de Audio */}
+              {/* Instrumentación y Muestra de Audio */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-bold text-[#111C2D] mb-1 font-montserrat">
-                    Tonalidad
+                    Instrumentación
                   </label>
                   <input
                     type="text"
-                    placeholder="Ej. Do menor / C minor"
-                    value={editTonality}
-                    onChange={(e) => setEditTonality(e.target.value)}
+                    placeholder="Ej. Piano solo, piano y violín..."
+                    value={editInstrumentation}
+                    onChange={(e) => setEditInstrumentation(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-[#F0F3FF] border border-black/5 rounded-xl font-medium text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
                   />
                 </div>
 
                 <div>
                   <label className="block font-bold text-[#111C2D] mb-1 font-montserrat">
-                    Enlace de Audio / Video (Spotify/YouTube/Drive)
+                    Enlace de Audio / Video (Spotify/YouTube/SoundCloud)
                   </label>
                   <input
                     type="url"

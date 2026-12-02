@@ -85,8 +85,12 @@ export function getRealisticScorePriceUSD(
   rawPriceUSD?: number | null,
   exchangeRate: number = DEFAULT_COP_USD_RATE
 ): number {
-  const safeCop = Number(priceCOP) || 0;
-  const calculatedUsd = convertCopToUsd(safeCop > 0 ? safeCop : 45000, exchangeRate);
+  const safeCop = Number(priceCOP);
+  if (!isNaN(safeCop) && safeCop === 0) {
+    return 0;
+  }
+  const normalizedCop = !isNaN(safeCop) && safeCop > 0 ? safeCop : 45000;
+  const calculatedUsd = convertCopToUsd(normalizedCop, exchangeRate);
 
   if (rawPriceUSD === undefined || rawPriceUSD === null || rawPriceUSD <= 0) {
     return calculatedUsd;

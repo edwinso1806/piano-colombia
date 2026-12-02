@@ -97,7 +97,7 @@ export default async function TiendaPage({
 
   const allScores = Array.isArray(liveScores) && liveScores.length > 0
     ? liveScores.map((s: any) => {
-        const priceCOP = Number(s.price_cop) || 45000;
+        const priceCOP = s.price_cop !== undefined && s.price_cop !== null ? Number(s.price_cop) : 45000;
         const priceUSD = getRealisticScorePriceUSD(priceCOP, s.price_usd, exchangeRate);
         return {
           id: s.id,

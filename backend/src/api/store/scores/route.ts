@@ -343,14 +343,25 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       finalDescriptionEn = pair.en
     }
 
+    const resolvedPriceCop =
+      price_cop !== undefined && price_cop !== null && String(price_cop).trim() !== ""
+        ? Math.max(0, Number(price_cop))
+        : 45000
+    const resolvedPriceUsd =
+      resolvedPriceCop === 0
+        ? 0
+        : price_usd !== undefined && price_usd !== null && String(price_usd).trim() !== ""
+        ? Math.max(0, Number(price_usd))
+        : 12
+
     const newScore = await scoreModuleService.createScores({
       title,
       slug,
       composer_id: finalComposerId,
       genre: (genre || "PASILLO") as any,
       difficulty: (difficulty || "INTERMEDIO") as any,
-      price_cop: Number(price_cop),
-      price_usd: Number(price_usd),
+      price_cop: resolvedPriceCop,
+      price_usd: resolvedPriceUsd,
       audio_sample_url: audio_preview_url || null,
       description_es: finalDescriptionEs,
       description_en: finalDescriptionEn,

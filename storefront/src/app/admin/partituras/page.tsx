@@ -55,6 +55,70 @@ const getPdfUrl = (url?: string) => {
   return `${backendUrl}${url.startsWith("/") ? "" : "/"}${url}`;
 };
 
+type AdminAudioEmbed =
+  | { type: "youtube"; embedUrl: string; rawUrl: string }
+  | { type: "spotify"; embedUrl: string; rawUrl: string }
+  | { type: "soundcloud"; embedUrl: string; rawUrl: string }
+  | { type: "audio"; srcUrl: string; rawUrl: string }
+  | { type: "external"; rawUrl: string };
+
+function parseAdminAudioEmbed(raw?: string | null): AdminAudioEmbed | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // YouTube
+  const ytMatch = trimmed.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
+  );
+  if (ytMatch && ytMatch[1]) {
+    return {
+      type: "youtube",
+      embedUrl: `https://www.youtube.com/embed/${ytMatch[1]}`,
+      rawUrl: trimmed,
+    };
+  }
+
+  // Spotify
+  const spMatch = trimmed.match(
+    /open\.spotify\.com\/(?:intl-[a-z]+\/)?(track|album|playlist|episode)\/([a-zA-Z0-9]+)/
+  );
+  if (spMatch && spMatch[1] && spMatch[2]) {
+    return {
+      type: "spotify",
+      embedUrl: `https://open.spotify.com/embed/${spMatch[1]}/${spMatch[2]}?utm_source=generator`,
+      rawUrl: trimmed,
+    };
+  }
+
+  // SoundCloud
+  if (trimmed.includes("soundcloud.com/")) {
+    return {
+      type: "soundcloud",
+      embedUrl: `https://w.soundcloud.com/player/?url=${encodeURIComponent(trimmed)}&color=%230071BC&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false`,
+      rawUrl: trimmed,
+    };
+  }
+
+  // Direct audio file or backend media proxy
+  if (
+    /\.(mp3|wav|ogg|m4a|aac|flac)(\?.*)?$/i.test(trimmed) ||
+    trimmed.includes("/media?key=") ||
+    trimmed.includes("/store/media?key=")
+  ) {
+    return {
+      type: "audio",
+      srcUrl: getPdfUrl(trimmed),
+      rawUrl: getPdfUrl(trimmed),
+    };
+  }
+
+  return {
+    type: "external",
+    rawUrl: trimmed.startsWith("http") ? trimmed : getPdfUrl(trimmed),
+  };
+}
+
 export default function AdminPartiturasPage() {
   const [scores, setScores] = useState<ScoreItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,7 +137,6 @@ export default function AdminPartiturasPage() {
   const [editingScoreText, setEditingScoreText] = useState<ScoreItem | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editInstrumentation, setEditInstrumentation] = useState("");
-  const [editTonality, setEditTonality] = useState("");
   const [editDescEs, setEditDescEs] = useState("");
   const [editDescEn, setEditDescEn] = useState("");
   const [editAutoTranslateEn, setEditAutoTranslateEn] = useState(true);
@@ -238,7 +301,6 @@ export default function AdminPartiturasPage() {
     setEditingScoreText(s);
     setEditTitle(s.title || "");
     setEditInstrumentation(s.instrumentation || "");
-    setEditTonality(s.tonality || "");
     setEditDescEs(s.description_es || "");
     setEditDescEn(s.description_en || "");
     setEditAutoTranslateEn(!s.description_en && !!s.description_es);
@@ -261,7 +323,6 @@ export default function AdminPartiturasPage() {
       await updateScoreEditorialAdmin(editingScoreText.id, {
         title: editTitle.trim(),
         instrumentation: editInstrumentation.trim(),
-        tonality: editTonality.trim(),
         description_es: editDescEs,
         description_en: editDescEn,
         auto_translate_en: editAutoTranslateEn,
@@ -619,7 +680,9 @@ export default function AdminPartiturasPage() {
                   <div>
                     <span className="block font-bold text-[#111C2D] font-montserrat">Precio Catálogo:</span>
                     <span className="font-mono text-[#111C2D] font-bold">
-                      ${(s.price_cop || 0).toLocaleString("es-CO")} COP (${s.price_usd || 12} USD)
+                      {Number(s.price_cop ?? 0) === 0
+                        ? "Gratis ($0 COP · Dominio Público)"
+                        : `$${Number(s.price_cop).toLocaleString("es-CO")} COP ($${Number(s.price_usd ?? 0)} USD)`}
                     </span>
                   </div>
                   <div>
@@ -666,26 +729,90 @@ export default function AdminPartiturasPage() {
                   </div>
                 </div>
 
-                {/* Reproductor de Audio si existe */}
-                {(s.audio_sample_url || (s as any).audio_preview_url) && (
-                  <div className="p-3 bg-amber-50/60 border border-amber-200/70 rounded-xl flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-[#0071BC] text-white flex items-center justify-center shrink-0">
-                      <span className="material-symbols-outlined text-base">music_note</span>
+                {/* Muestra de Audio / Enlace compartido por el compositor para moderación */}
+                {(() => {
+                  const rawAudioUrl = s.audio_sample_url || (s as any).audio_preview_url;
+                  const audioEmbed = parseAdminAudioEmbed(rawAudioUrl);
+                  if (!audioEmbed) return null;
+
+                  return (
+                    <div className="p-4 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-[#0071BC] text-white flex items-center justify-center shrink-0">
+                            <span className="material-symbols-outlined text-base">headphones</span>
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-xs font-extrabold text-[#111C2D] block font-montserrat">
+                              Muestra de Audio / Video Compartida por el Compositor
+                            </span>
+                            <a
+                              href={audioEmbed.rawUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[11px] text-[#0071BC] hover:underline font-mono block truncate"
+                              title={audioEmbed.rawUrl}
+                            >
+                              {audioEmbed.rawUrl}
+                            </a>
+                          </div>
+                        </div>
+
+                        <a
+                          href={audioEmbed.rawUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#0071BC] text-[#0071BC] hover:text-white border border-[#0071BC]/25 rounded-xl text-[11px] font-bold font-montserrat transition shrink-0 shadow-2xs"
+                        >
+                          <span className="material-symbols-outlined text-sm">open_in_new</span>
+                          <span>Abrir Enlace</span>
+                        </a>
+                      </div>
+
+                      {audioEmbed.type === "youtube" && (
+                        <div className="rounded-xl overflow-hidden border border-black/10 aspect-video max-w-lg bg-black">
+                          <iframe
+                            src={audioEmbed.embedUrl}
+                            title={`Audio de ${s.title}`}
+                            className="w-full h-full"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                          />
+                        </div>
+                      )}
+
+                      {audioEmbed.type === "spotify" && (
+                        <iframe
+                          src={audioEmbed.embedUrl}
+                          title={`Spotify - ${s.title}`}
+                          className="w-full h-[152px] rounded-xl border border-black/10"
+                          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                          loading="lazy"
+                        />
+                      )}
+
+                      {audioEmbed.type === "soundcloud" && (
+                        <iframe
+                          src={audioEmbed.embedUrl}
+                          title={`SoundCloud - ${s.title}`}
+                          className="w-full h-[140px] rounded-xl border border-black/10"
+                          scrolling="no"
+                          allow="autoplay"
+                        />
+                      )}
+
+                      {audioEmbed.type === "audio" && (
+                        <audio
+                          controls
+                          crossOrigin="anonymous"
+                          preload="none"
+                          src={audioEmbed.srcUrl}
+                          className="w-full h-9"
+                        />
+                      )}
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <span className="text-[11px] font-bold text-slate-800 block font-montserrat truncate">
-                        Muestra de Audio / Grabación de Referencia
-                      </span>
-                      <audio
-                        controls
-                        crossOrigin="anonymous"
-                        preload="none"
-                        src={getPdfUrl(s.audio_sample_url || (s as any).audio_preview_url)}
-                        className="w-full h-7 mt-1"
-                      />
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Miniaturas de Muestras Protegidas */}
                 {s.preview_images && s.preview_images.length > 0 && (
@@ -913,31 +1040,17 @@ export default function AdminPartiturasPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-bold text-[#111C2D] mb-1 font-montserrat">
-                    Instrumentación
-                  </label>
-                  <input
-                    type="text"
-                    value={editInstrumentation}
-                    onChange={(e) => setEditInstrumentation(e.target.value)}
-                    placeholder="ej. Piano solo, piano y violín..."
-                    className="w-full px-3.5 py-2.5 bg-[#F0F3FF] border border-black/10 rounded-xl font-medium text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-[#111C2D] mb-1 font-montserrat">
-                    Tonalidad
-                  </label>
-                  <input
-                    type="text"
-                    value={editTonality}
-                    onChange={(e) => setEditTonality(e.target.value)}
-                    placeholder="ej. Re menor, Do mayor..."
-                    className="w-full px-3.5 py-2.5 bg-[#F0F3FF] border border-black/10 rounded-xl font-medium text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
-                  />
-                </div>
+              <div>
+                <label className="block font-bold text-[#111C2D] mb-1 font-montserrat">
+                  Instrumentación
+                </label>
+                <input
+                  type="text"
+                  value={editInstrumentation}
+                  onChange={(e) => setEditInstrumentation(e.target.value)}
+                  placeholder="ej. Piano solo, piano y violín..."
+                  className="w-full px-3.5 py-2.5 bg-[#F0F3FF] border border-black/10 rounded-xl font-medium text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0071BC]"
+                />
               </div>
 
               <div>

@@ -518,24 +518,43 @@ export default function TiendaClient({
                     <div className="flex items-center justify-between">
                       <div>
                         <div className="text-lg font-black text-[#111C2D] font-montserrat tracking-tight">
-                          ${score.priceCOP.toLocaleString("es-CO")}{" "}
-                          <span className="text-xs text-[#4C4546] font-bold">COP</span>
+                          {score.priceCOP === 0 ? (
+                            <span className="text-emerald-700">{isEn ? "Free" : "Gratis"} <span className="text-xs font-bold">($0 COP)</span></span>
+                          ) : (
+                            <>
+                              ${score.priceCOP.toLocaleString("es-CO")}{" "}
+                              <span className="text-xs text-[#4C4546] font-bold">COP</span>
+                            </>
+                          )}
                         </div>
                         <span className="text-[11px] text-[#4C4546] font-medium block">
-                          (~${score.priceUSD >= 100 ? Number((score.priceUSD / 100).toFixed(2)) : score.priceUSD} USD)
+                          {score.priceCOP === 0
+                            ? (isEn ? "Public Domain · Direct PDF" : "Dominio Público · Descarga directa")
+                            : `(~$${score.priceUSD >= 100 ? Number((score.priceUSD / 100).toFixed(2)) : score.priceUSD} USD)`}
                         </span>
                       </div>
 
                       <SaveScoreButton score={score} variant="icon" />
                     </div>
 
-                    <Link
-                      href={`/partitura/${score.slug}`}
-                      className="w-full py-2.5 bg-[#FBB03B] hover:bg-[#e09b2d] text-[#111C2D] font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-xs font-montserrat flex items-center justify-center gap-1.5"
-                    >
-                      <span>{isEn ? "View Details" : "Ver Detalle"}</span>
-                      <span className="material-symbols-outlined text-sm">north_east</span>
-                    </Link>
+                    {score.priceCOP === 0 ? (
+                      <a
+                        href={`/api/free-download/${encodeURIComponent(score.slug || score.id)}`}
+                        download
+                        className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-xs font-montserrat flex items-center justify-center gap-1.5"
+                      >
+                        <span className="material-symbols-outlined text-base">download</span>
+                        <span>{isEn ? "Download PDF" : "Descargar PDF"}</span>
+                      </a>
+                    ) : (
+                      <Link
+                        href={`/partitura/${score.slug}`}
+                        className="w-full py-2.5 bg-[#FBB03B] hover:bg-[#e09b2d] text-[#111C2D] font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-xs font-montserrat flex items-center justify-center gap-1.5"
+                      >
+                        <span>{isEn ? "View Details" : "Ver Detalle"}</span>
+                        <span className="material-symbols-outlined text-sm">north_east</span>
+                      </Link>
+                    )}
                   </div>
                 </div>
               </div>

@@ -44,7 +44,7 @@ async function fetchScoreDetails(slug: string) {
         }
 
         const { rate: exchangeRate } = await getUsdCopExchangeRate();
-        const priceCOP = Number(data.score.price_cop) || 45000;
+        const priceCOP = data.score.price_cop !== undefined && data.score.price_cop !== null ? Number(data.score.price_cop) : 45000;
         const priceUSD = getRealisticScorePriceUSD(priceCOP, data.score.price_usd, exchangeRate);
 
         return {
