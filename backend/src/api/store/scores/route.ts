@@ -74,6 +74,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       }
     } else {
       whereClauses.push(`s.status = 'APPROVED'`)
+      whereClauses.push(`(c.status IS NULL OR c.status = 'APPROVED')`)
     }
 
     if (difficulty && difficulty !== "all") {

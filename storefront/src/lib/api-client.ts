@@ -359,6 +359,53 @@ export async function updateComposerEditorialAdmin(
   return data
 }
 
+export async function deactivateComposerAdminApi(
+  id: string,
+  payload: {
+    reason_code: string
+    reason_detail?: string
+    admin_email?: string
+  }
+) {
+  const res = await fetch(`${MEDUSA_URL}/admin/composers/${id}/deactivate`, {
+    method: "POST",
+    headers: getApiHeaders(),
+    body: JSON.stringify(payload),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || "Error al dar de baja la cuenta del compositor")
+  return data
+}
+
+export async function deactivateComposerSelfApi(payload: {
+  id?: string
+  email?: string
+  reason_code: string
+  reason_detail?: string
+}) {
+  const res = await fetch(`${MEDUSA_URL}/store/composers/deactivate`, {
+    method: "POST",
+    headers: getApiHeaders(),
+    body: JSON.stringify(payload),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || "Error al dar de baja tu cuenta de compositor")
+  return data
+}
+
+export async function getComposerDeactivationMetricsAdmin() {
+  try {
+    const res = await fetch(`${MEDUSA_URL}/admin/composers/deactivation-metrics?_t=${Date.now()}`, {
+      cache: "no-store",
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return await res.json()
+  } catch (err) {
+    console.warn("[Medusa Admin] Error consultando métricas de bajas de compositores:", err)
+    return null
+  }
+}
+
 // ----------------------------------------------------------------------
 // 5. Moderación de Partituras (Admin)
 // ----------------------------------------------------------------------

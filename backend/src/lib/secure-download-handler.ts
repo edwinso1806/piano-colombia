@@ -2,21 +2,16 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { Client } from "pg"
 import { getScoreMasterPdfBuffer } from "./score-pdf-loader"
 import { generateWatermarkedScore } from "./pdf-watermarker"
-
-function getPgClient() {
-  return new Client({
-    connectionString: process.env.DATABASE_URL || "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db",
-  })
-}
+import { connectPgClient } from "./score-db-helper"
 
 export async function handleSecureDownload(token: string, req: MedusaRequest, res: MedusaResponse) {
-  const client = getPgClient()
+  let client: Client | null = null
   try {
     if (!token) {
       return res.status(400).json({ message: "Token de descarga no proporcionado" })
     }
 
-    await client.connect()
+    client = await connectPgClient()
 
     // 1. Consultar registro de descarga en PostgreSQL
     const downloadRes = await client.query(
@@ -110,6 +105,6 @@ export async function handleSecureDownload(token: string, req: MedusaRequest, re
       error: error.message,
     })
   } finally {
-    await client.end()
+    if (client) await client.end().catch(() => {})
   }
 }

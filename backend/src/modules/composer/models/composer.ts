@@ -8,6 +8,7 @@ export const ComposerStatus = {
   REJECTED: "REJECTED",
   SUSPENDED: "SUSPENDED",
   BLOCKED: "BLOCKED",
+  DEACTIVATED: "DEACTIVATED",
 } as const
 
 export const Composer = model.define("composer", {
@@ -26,6 +27,12 @@ export const Composer = model.define("composer", {
   photo_url: model.text().nullable(),
   status: model.enum(Object.values(ComposerStatus)).default(ComposerStatus.DRAFT),
   rejection_reason: model.text().nullable(),
+  deactivation_reason_code: model.text().nullable(),
+  deactivation_reason_label: model.text().nullable(),
+  deactivation_reason_detail: model.text().nullable(),
+  deactivated_at: model.dateTime().nullable(),
+  deactivated_by: model.text().nullable(),
+  deactivated_by_email: model.text().nullable(),
   approval_attempts: model.number().default(0),
   submitted_at: model.dateTime().nullable(),
   user_id: model.text().nullable(), // Reference to Auth / Customer ID

@@ -33,7 +33,7 @@ export default function CompositorDashboardLayout({
       try {
         const freshData = await getComposerProfileApi(targetId);
         if (freshData && isMounted) {
-          if (freshData.status === "SUSPENDED") {
+          if (freshData.status === "SUSPENDED" || freshData.status === "DEACTIVATED") {
             logoutComposer({ reason: "expired" });
             return;
           }

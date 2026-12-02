@@ -101,10 +101,57 @@ export async function ensureScoreSchema(client: Client): Promise<void> {
       ALTER TABLE composer ADD COLUMN IF NOT EXISTS terms_accepted boolean DEFAULT false;
       ALTER TABLE composer ADD COLUMN IF NOT EXISTS commission_percentage numeric;
       ALTER TABLE composer ADD COLUMN IF NOT EXISTS commission_fixed_cop numeric;
+      ALTER TABLE composer ADD COLUMN IF NOT EXISTS deactivation_reason_code text;
+      ALTER TABLE composer ADD COLUMN IF NOT EXISTS deactivation_reason_label text;
+      ALTER TABLE composer ADD COLUMN IF NOT EXISTS deactivation_reason_detail text;
+      ALTER TABLE composer ADD COLUMN IF NOT EXISTS deactivated_at timestamptz;
+      ALTER TABLE composer ADD COLUMN IF NOT EXISTS deactivated_by text;
+      ALTER TABLE composer ADD COLUMN IF NOT EXISTS deactivated_by_email text;
     `)
   } catch (err: any) {
     columnsOk = false
     console.warn("⚠️ [ensureScoreSchema] Advertencia en columnas de composer:", err.message)
+  }
+
+  try {
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS composer_deactivation_log (
+        id text PRIMARY KEY,
+        composer_id text NOT NULL,
+        composer_name text,
+        composer_email text,
+        reason_code text NOT NULL,
+        reason_label text NOT NULL,
+        reason_detail text,
+        deactivated_by text NOT NULL,
+        deactivated_by_email text,
+        scores_archived_count integer DEFAULT 0,
+        purchased_licenses_preserved integer DEFAULT 0,
+        created_at timestamptz DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_composer_deactivation_log_reason ON composer_deactivation_log(reason_code);
+      CREATE INDEX IF NOT EXISTS idx_composer_deactivation_log_composer ON composer_deactivation_log(composer_id);
+    `)
+  } catch (err: any) {
+    console.warn("⚠️ [ensureScoreSchema] Advertencia creando tabla composer_deactivation_log:", err.message)
+  }
+
+  try {
+    await client.query(`
+      DO $$
+      BEGIN
+        IF EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'composer_status_check'
+        ) THEN
+          ALTER TABLE composer DROP CONSTRAINT composer_status_check;
+        END IF;
+      END $$;
+
+      ALTER TABLE composer ADD CONSTRAINT composer_status_check
+        CHECK (status IN ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'SUSPENDED', 'BLOCKED', 'DEACTIVATED'));
+    `)
+  } catch (err: any) {
+    console.warn("⚠️ [ensureScoreSchema] Advertencia en constraint composer_status_check:", err.message)
   }
 
   try {
@@ -143,6 +190,25 @@ export async function countScoreSales(client: Client, scoreId: string): Promise<
     return res.rows[0]?.count || 0
   } catch (err: any) {
     console.warn("⚠️ [countScoreSales] Error al consultar ventas de la partitura:", err.message)
+    return 0
+  }
+}
+
+/**
+ * Consulta el total de licencias/descargas compradas para todas las partituras de un compositor.
+ */
+export async function countComposerPurchasedLicenses(client: Client, composerId: string): Promise<number> {
+  try {
+    const res = await client.query(
+      `SELECT count(*)::int AS count
+       FROM customer_download d
+       JOIN score s ON s.id = d.score_id
+       WHERE s.composer_id = $1;`,
+      [composerId]
+    )
+    return res.rows[0]?.count || 0
+  } catch (err: any) {
+    console.warn("⚠️ [countComposerPurchasedLicenses] Error al consultar licencias compradas:", err.message)
     return 0
   }
 }

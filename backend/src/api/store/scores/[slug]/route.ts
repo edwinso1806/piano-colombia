@@ -44,6 +44,14 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       composer = composers && composers.length > 0 ? composers[0] : null
     }
 
+    if (!includeUnpublished && composer && composer.status !== "APPROVED") {
+      return res.status(404).json({
+        message: "Esta partitura no se encuentra disponible actualmente en la tienda pública.",
+        unavailable: true,
+        status: "ARCHIVED",
+      })
+    }
+
     let safeUsd = Number(score.price_usd) || 0
     if (safeUsd >= 100) {
       safeUsd = Math.round(safeUsd / 100)

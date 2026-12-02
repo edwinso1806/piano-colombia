@@ -247,6 +247,18 @@ export const EMAIL_SUBJECTS = {
     es: (scoreTitle: string) => `📦 Confirmación: Has retirado tu partitura "${scoreTitle}" de la tienda`,
     en: (scoreTitle: string) => `📦 Confirmation: You have unpublished "${scoreTitle}" from the store`,
   },
+  composerDeactivatedByAdmin: {
+    es: "⚠️ Tu cuenta de compositor ha sido dada de baja de la tienda - Piano Colombia",
+    en: "⚠️ Your composer account has been deactivated from the store - Piano Colombia",
+  },
+  composerDeactivatedSelfConfirmation: {
+    es: "📦 Confirmación: Has dado de baja tu cuenta de compositor - Piano Colombia",
+    en: "📦 Confirmation: You have deactivated your composer account - Piano Colombia",
+  },
+  composerDeactivatedBySelfAdminAlert: {
+    es: (composerName: string) => `📉 Baja voluntaria de cuenta de compositor: ${composerName}`,
+    en: (composerName: string) => `📉 Voluntary composer account deactivation: ${composerName}`,
+  },
 }
 
 // -------------------------------------------------------------------------------------------
@@ -2463,6 +2475,208 @@ export function generateComposerScoreUnpublishedConfirmationHTML({
 
         <div style="text-align: center; margin: 28px 0 12px;">
           <a href="${dashboardUrl}" target="_blank" style="display: inline-block; padding: 14px 28px; background: #0071BC; color: #ffffff; font-weight: 900; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; text-decoration: none; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,113,188,0.25);">
+            ${texts.ctaButton}
+          </a>
+        </div>
+      </div>
+
+      <div style="border-top: 1px solid #f1f5f9; padding-top: 18px; text-align: center; font-size: 10px; color: #94a3b8;">
+        ${texts.footer}
+      </div>
+    </div>
+  </body>
+  </html>
+  `
+}
+
+// -------------------------------------------------------------------------------------------
+// 19. NOTIFICACIÓN AL COMPOSITOR POR BAJA DE CUENTA (PROPIA O POR ADMINISTRADOR)
+// -------------------------------------------------------------------------------------------
+export function generateComposerDeactivatedHTML({
+  composerName,
+  artisticName,
+  reasonLabel,
+  reasonDetail,
+  deactivatedBy,
+  scoresArchivedCount = 0,
+  purchasedLicensesPreserved = 0,
+  lang = "es",
+}: {
+  composerName: string
+  artisticName?: string
+  reasonLabel: string
+  reasonDetail?: string | null
+  deactivatedBy: "composer" | "admin"
+  scoresArchivedCount?: number
+  purchasedLicensesPreserved?: number
+  lang?: EmailLanguage
+}) {
+  const isEn = lang === "en"
+  const name = artisticName || composerName
+  const isSelf = deactivatedBy === "composer"
+
+  const texts = isEn
+    ? {
+        docTitle: isSelf ? "Composer Account Deactivation Confirmation - Piano Colombia" : "Composer Account Deactivated - Piano Colombia",
+        badge: isSelf ? "📦 Account Deactivation Confirmation" : "⚠️ Composer Account Deactivated",
+        salutation: `Dear ${name},`,
+        p1: isSelf
+          ? "We confirm that your composer account on <strong>Piano Colombia</strong> has been deactivated and unpublished from the public store as requested."
+          : "We inform you that the Piano Colombia administration has deactivated your composer account and unpublished your profile from the public store.",
+        reasonTitle: "Registered Deactivation Reason:",
+        scoresInfo: `<strong>Unpublished works:</strong> ${scoresArchivedCount} score${scoresArchivedCount !== 1 ? "s" : ""} removed from the public catalog.`,
+        rightsInfo: purchasedLicensesPreserved > 0
+          ? `<strong>Buyer access guaranteed:</strong> ${purchasedLicensesPreserved} previously purchased license${purchasedLicensesPreserved !== 1 ? "s" : ""} will remain available for buyers to download at any time.`
+          : "<strong>No active licenses affected:</strong> Your works are no longer available for purchase in the store.",
+        supportNote: "If you have pending royalties or wish to reactivate your account in the future, please contact us at soporte@pianocolombia.com.",
+        footer: "© 2026 Piano Colombia · Composer Services",
+      }
+    : {
+        docTitle: isSelf ? "Confirmación de Baja de Cuenta de Compositor - Piano Colombia" : "Cuenta de Compositor Dada de Baja - Piano Colombia",
+        badge: isSelf ? "📦 Confirmación de Baja de Cuenta" : "⚠️ Cuenta de Compositor Dada de Baja",
+        salutation: `Estimado(a) ${name},`,
+        p1: isSelf
+          ? "Te confirmamos que tu cuenta de compositor en <strong>Piano Colombia</strong> ha sido dada de baja y despublicada de la tienda pública según tu solicitud."
+          : "Te informamos que la administración de Piano Colombia ha dado de baja tu cuenta de compositor y ha despublicado tu perfil de la tienda pública.",
+        reasonTitle: "Motivo Registrado de Baja:",
+        scoresInfo: `<strong>Obras despublicadas:</strong> ${scoresArchivedCount} partitura${scoresArchivedCount !== 1 ? "s" : ""} retirada${scoresArchivedCount !== 1 ? "s" : ""} del catálogo público.`,
+        rightsInfo: purchasedLicensesPreserved > 0
+          ? `<strong>Acceso garantizado a compradores:</strong> Las ${purchasedLicensesPreserved} licencia${purchasedLicensesPreserved !== 1 ? "s" : ""} adquirida${purchasedLicensesPreserved !== 1 ? "s" : ""} previamente siguen disponibles para que los compradores puedan descargarlas sin inconvenientes.`
+          : "<strong>Sin licencias activas comprometidas:</strong> Tus obras ya no se encuentran disponibles para nuevas compras en la tienda.",
+        supportNote: "Si tienes regalías pendientes por liquidar o deseas solicitar la reactivación de tu cuenta en el futuro, escríbenos a soporte@pianocolombia.com.",
+        footer: "© 2026 Piano Colombia · Atención a Compositores",
+      }
+
+  return `
+  <!DOCTYPE html>
+  <html>
+  <head>
+    <meta charset="utf-8">
+    <title>${texts.docTitle}</title>
+  </head>
+  <body style="font-family: Arial, sans-serif; background-color: #F9F9FF; margin: 0; padding: 24px; color: #111C2D;">
+    <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; padding: 36px; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
+      <div style="text-align: center; border-bottom: 2px solid #F0F3FF; padding-bottom: 20px;">
+        <span style="display: inline-block; padding: 4px 12px; background: ${isSelf ? "#EFF6FF" : "#FEF2F2"}; color: ${isSelf ? "#1E40AF" : "#991B1B"}; border-radius: 20px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;">
+          ${texts.badge}
+        </span>
+        <h1 style="font-size: 24px; font-weight: 900; margin: 12px 0 4px; color: #111C2D;">PIANO COLOMBIA</h1>
+      </div>
+
+      <div style="padding: 24px 0;">
+        <p style="font-size: 15px; color: #111C2D; font-weight: bold; margin-top: 0;">${texts.salutation}</p>
+        <p style="font-size: 13px; color: #475569; line-height: 1.6;">${texts.p1}</p>
+
+        <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 16px; padding: 20px; margin: 20px 0;">
+          <h3 style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #475569; margin-top: 0; margin-bottom: 8px; font-weight: 900;">
+            ${texts.reasonTitle}
+          </h3>
+          <p style="font-size: 13px; color: #111C2D; font-weight: bold; margin: 0 0 6px;">${reasonLabel}</p>
+          ${reasonDetail ? `<p style="font-size: 12px; color: #475569; line-height: 1.5; margin: 0; font-style: italic;">"${reasonDetail}"</p>` : ""}
+        </div>
+
+        <div style="background: #F0F3FF; border: 1px solid #D8E2FF; border-radius: 12px; padding: 16px; margin: 18px 0; font-size: 12px; color: #1E3A8A; line-height: 1.6;">
+          <p style="margin: 0 0 8px;">${texts.scoresInfo}</p>
+          <p style="margin: 0;">${texts.rightsInfo}</p>
+        </div>
+
+        <p style="font-size: 12px; color: #64748b; line-height: 1.5;">${texts.supportNote}</p>
+      </div>
+
+      <div style="border-top: 1px solid #f1f5f9; padding-top: 18px; text-align: center; font-size: 10px; color: #94a3b8;">
+        ${texts.footer}
+      </div>
+    </div>
+  </body>
+  </html>
+  `
+}
+
+// -------------------------------------------------------------------------------------------
+// 20. ALERTA A ADMINISTRADORES POR BAJA DE COMPOSITOR (CON MÉTRICAS DE ENCUESTA)
+// -------------------------------------------------------------------------------------------
+export function generateAdminComposerDeactivatedAlertHTML({
+  adminName = "Administrador",
+  composerName,
+  artisticName,
+  composerEmail,
+  reasonLabel,
+  reasonDetail,
+  scoresArchivedCount = 0,
+  purchasedLicensesPreserved = 0,
+  adminDashboardUrl = `${STOREFRONT_URL}/admin/compositores`,
+  lang = "es",
+}: {
+  adminName?: string
+  composerName: string
+  artisticName?: string
+  composerEmail: string
+  reasonLabel: string
+  reasonDetail?: string | null
+  scoresArchivedCount?: number
+  purchasedLicensesPreserved?: number
+  adminDashboardUrl?: string
+  lang?: EmailLanguage
+}) {
+  const isEn = lang === "en"
+  const authorDisplay = artisticName || composerName
+
+  const texts = isEn
+    ? {
+        docTitle: "Composer Account Deactivation Alert - Piano Colombia Admin",
+        badge: "📉 Voluntary Composer Deactivation",
+        salutation: `Hello ${adminName},`,
+        p1: `Composer <strong>${authorDisplay}</strong> (${composerEmail}) has voluntarily deactivated their composer account. Their public profile and works have been unpublished from the store.`,
+        reasonTitle: "Exit Survey Reason:",
+        summary: `Archived scores: <strong>${scoresArchivedCount}</strong> · Preserved buyer licenses: <strong>${purchasedLicensesPreserved}</strong>`,
+        ctaButton: "View Composers & Churn Metrics",
+        footer: "© 2026 Piano Colombia · Admin Alert",
+      }
+    : {
+        docTitle: "Alerta de Baja de Compositor - Piano Colombia Admin",
+        badge: "📉 Baja Voluntaria de Compositor",
+        salutation: `Hola, ${adminName}:`,
+        p1: `El compositor <strong>${authorDisplay}</strong> (${composerEmail}) ha dado de baja voluntariamente su cuenta de compositor. Su perfil público y todas sus obras fueron despublicadas de la tienda.`,
+        reasonTitle: "Motivo Seleccionado en Encuesta de Salida:",
+        summary: `Obras despublicadas: <strong>${scoresArchivedCount}</strong> · Licencias de compradores preservadas: <strong>${purchasedLicensesPreserved}</strong>`,
+        ctaButton: "Ver Compositores y Métricas de Bajas",
+        footer: "© 2026 Piano Colombia · Alerta Administrativa",
+      }
+
+  return `
+  <!DOCTYPE html>
+  <html>
+  <head>
+    <meta charset="utf-8">
+    <title>${texts.docTitle}</title>
+  </head>
+  <body style="font-family: Arial, sans-serif; background-color: #F9F9FF; margin: 0; padding: 24px; color: #111C2D;">
+    <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; padding: 36px; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
+      <div style="text-align: center; border-bottom: 2px solid #F0F3FF; padding-bottom: 20px;">
+        <span style="display: inline-block; padding: 4px 12px; background: #FEF2F2; color: #991B1B; border-radius: 20px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;">
+          ${texts.badge}
+        </span>
+        <h1 style="font-size: 24px; font-weight: 900; margin: 12px 0 4px; color: #111C2D;">PIANO COLOMBIA</h1>
+      </div>
+
+      <div style="padding: 24px 0;">
+        <p style="font-size: 15px; color: #111C2D; font-weight: bold; margin-top: 0;">${texts.salutation}</p>
+        <p style="font-size: 13px; color: #475569; line-height: 1.6;">${texts.p1}</p>
+
+        <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 16px; padding: 20px; margin: 20px 0;">
+          <h3 style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #475569; margin-top: 0; margin-bottom: 8px; font-weight: 900;">
+            ${texts.reasonTitle}
+          </h3>
+          <p style="font-size: 13px; color: #111C2D; font-weight: bold; margin: 0 0 6px;">${reasonLabel}</p>
+          ${reasonDetail ? `<p style="font-size: 12px; color: #475569; line-height: 1.5; margin: 0; font-style: italic;">"${reasonDetail}"</p>` : ""}
+        </div>
+
+        <p style="font-size: 12px; color: #475569; background: #F0F3FF; padding: 12px 16px; border-radius: 12px;">
+          📌 ${texts.summary}
+        </p>
+
+        <div style="text-align: center; margin: 28px 0 12px;">
+          <a href="${adminDashboardUrl}" target="_blank" style="display: inline-block; padding: 14px 28px; background: #0071BC; color: #ffffff; font-weight: 900; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; text-decoration: none; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,113,188,0.25);">
             ${texts.ctaButton}
           </a>
         </div>

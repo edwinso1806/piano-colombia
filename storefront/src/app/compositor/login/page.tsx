@@ -38,11 +38,17 @@ export default function CompositorLoginPage() {
     }
   }, [composer, isLoaded, router]);
 
-  // Mensaje cuando la sesión ha expirado automáticamente
+  // Mensaje cuando la sesión ha expirado o la cuenta fue dada de baja
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
-      if (params.get("expired") === "true") {
+      if (params.get("deactivated") === "true") {
+        setSuccessMessage(
+          isEn
+            ? "Your composer account has been deactivated and unpublished from the store. Previous buyers retain full access to their purchased scores."
+            : "Tu cuenta de compositor ha sido dada de baja y despublicada de la tienda. Los usuarios que ya compraron tus obras conservan acceso permanente a sus descargas."
+        );
+      } else if (params.get("expired") === "true") {
         setErrorMessage(
           isEn
             ? "Your composer session has expired for security reasons. Please sign in again."

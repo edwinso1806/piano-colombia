@@ -154,11 +154,14 @@ export async function PUT(req: MedusaRequest, res: MedusaResponse) {
     composerId = currentComposer.id
     const previousStatus = currentComposer.status || "PENDING_APPROVAL"
 
-    // Si el compositor está bloqueado definitivamente o suspendido, prohibir ediciones
-    if (previousStatus === "BLOCKED" || previousStatus === "SUSPENDED") {
+    // Si el compositor está bloqueado definitivamente, suspendido o dado de baja, prohibir ediciones
+    if (previousStatus === "BLOCKED" || previousStatus === "SUSPENDED" || previousStatus === "DEACTIVATED") {
       return res.status(403).json({
         success: false,
-        message: "Tu cuenta de compositor ha sido bloqueada definitivamente por la administración de Piano Colombia. No es posible editar ni reenviar tu postulación.",
+        message:
+          previousStatus === "DEACTIVATED"
+            ? "Tu cuenta de compositor fue dada de baja y despublicada de la tienda. Contacta a soporte@pianocolombia.com si deseas reactivarla."
+            : "Tu cuenta de compositor ha sido bloqueada definitivamente por la administración de Piano Colombia. No es posible editar ni reenviar tu postulación.",
       })
     }
 

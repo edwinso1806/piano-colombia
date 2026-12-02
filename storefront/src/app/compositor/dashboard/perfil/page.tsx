@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -8,6 +9,7 @@ import { useAlert } from "@/context/AlertContext";
 import { 
   getComposerProfileApi, 
   updateComposerProfileApi, 
+  deactivateComposerSelfApi,
   uploadFileApi, 
   resolveMediaUrl,
   getCmsLegalsApi,
@@ -15,9 +17,11 @@ import {
   CmsLegalDocument,
   DEFAULT_CMS_LEGAL_SETTINGS,
 } from "@/lib/api-client";
+import { COMPOSER_SELF_DEACTIVATION_REASONS } from "@/lib/deactivation-reasons";
 
 export default function CompositorPerfilPage() {
-  const { composer, loginComposer } = useAuth();
+  const router = useRouter();
+  const { composer, loginComposer, logoutComposer } = useAuth();
   const { t, language } = useLanguage();
   const { showAlert } = useAlert();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -27,6 +31,14 @@ export default function CompositorPerfilPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+
+  // Estados para Dar de Baja Cuenta de Compositor (con encuesta de motivo)
+  const [showDeactivateModal, setShowDeactivateModal] = useState(false);
+  const [deactivateReasonCode, setDeactivateReasonCode] = useState<string>("");
+  const [deactivateReasonDetail, setDeactivateReasonDetail] = useState<string>("");
+  const [deactivateConfirmed, setDeactivateConfirmed] = useState(false);
+  const [isDeactivating, setIsDeactivating] = useState(false);
+  const [deactivateError, setDeactivateError] = useState<string | null>(null);
 
   // Form States
   const [firstName, setFirstName] = useState("");
@@ -390,6 +402,61 @@ export default function CompositorPerfilPage() {
       });
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleConfirmSelfDeactivate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDeactivateError(null);
+
+    if (!deactivateReasonCode) {
+      setDeactivateError(
+        language === "en"
+          ? "Please select a reason from the list before continuing."
+          : "Por favor selecciona un motivo de la lista antes de continuar."
+      );
+      return;
+    }
+
+    if (deactivateReasonCode === "OTHER" && deactivateReasonDetail.trim().length < 3) {
+      setDeactivateError(
+        language === "en"
+          ? "Please tell us briefly the reason for leaving when selecting 'Other reason'."
+          : "Por favor cuéntanos brevemente el motivo al seleccionar 'Otro motivo'."
+      );
+      return;
+    }
+
+    if (!deactivateConfirmed) {
+      setDeactivateError(
+        language === "en"
+          ? "Please confirm that you understand your profile and scores will be unpublished from the store."
+          : "Por favor marca la casilla de confirmación antes de dar de baja tu cuenta."
+      );
+      return;
+    }
+
+    setIsDeactivating(true);
+    try {
+      await deactivateComposerSelfApi({
+        id: composer?.id,
+        email: composer?.email,
+        reason_code: deactivateReasonCode,
+        reason_detail: deactivateReasonDetail.trim() || undefined,
+      });
+
+      setShowDeactivateModal(false);
+      logoutComposer({ silent: true });
+      router.replace("/compositor/login?deactivated=true");
+    } catch (err: any) {
+      setDeactivateError(
+        err.message ||
+          (language === "en"
+            ? "Could not deactivate your composer account. Please try again."
+            : "No fue posible dar de baja tu cuenta de compositor. Intenta nuevamente.")
+      );
+    } finally {
+      setIsDeactivating(false);
     }
   };
 
@@ -1075,6 +1142,204 @@ export default function CompositorPerfilPage() {
                 {t("profile.status_blocked", "Acceso Bloqueado")}
               </div>
             )}
+          </div>
+
+          {/* Zona de Baja de Cuenta de Compositor */}
+          {status !== "DEACTIVATED" && (
+            <div className="p-6 bg-rose-50/50 rounded-2xl border border-rose-200/80 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="space-y-1.5 max-w-2xl">
+                <div className="flex items-center gap-2 text-rose-800">
+                  <span className="material-symbols-outlined text-lg">person_off</span>
+                  <h3 className="text-sm font-black font-montserrat">
+                    {language === "en"
+                      ? "Deactivate & Unpublish Composer Account"
+                      : "Dar de Baja Cuenta de Compositor"}
+                  </h3>
+                </div>
+                <p className="text-xs text-[#4C4546] leading-relaxed">
+                  {language === "en"
+                    ? "Your public composer profile and all your sheet music will be immediately unpublished from the store. Users who already purchased your works will keep guaranteed access to download their licensed copies. Your buyer account (if any) will not be affected."
+                    : "Tu perfil público de compositor y todas tus partituras se despublicarán de inmediato de la tienda. Los usuarios que ya compraron tus obras conservarán acceso garantizado para descargarlas. Si también tienes cuenta de comprador, esta no se verá afectada."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeactivateReasonCode("");
+                  setDeactivateReasonDetail("");
+                  setDeactivateConfirmed(false);
+                  setDeactivateError(null);
+                  setShowDeactivateModal(true);
+                }}
+                className="px-5 py-2.5 bg-white hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-300 font-extrabold text-xs uppercase tracking-wider rounded-xl transition font-montserrat flex items-center gap-1.5 shrink-0 cursor-pointer shadow-2xs"
+              >
+                <span className="material-symbols-outlined text-base">person_remove</span>
+                <span>{language === "en" ? "Deactivate Account" : "Dar de Baja Mi Cuenta"}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Modal de Encuesta y Confirmación para Dar de Baja Cuenta de Compositor */}
+      {showDeactivateModal && (
+        <div
+          onClick={() => !isDeactivating && setShowDeactivateModal(false)}
+          className="fixed inset-0 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 z-[9999] overflow-y-auto animate-in fade-in duration-200"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl p-6 sm:p-8 max-w-xl w-full border border-rose-200 shadow-2xl space-y-5 my-8 text-[#111C2D]"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 border border-rose-200">
+                  <span className="material-symbols-outlined text-2xl">person_off</span>
+                </div>
+                <div>
+                  <h3 className="text-lg font-black font-montserrat text-[#111C2D]">
+                    {language === "en" ? "Deactivate Composer Account" : "Dar de Baja Cuenta de Compositor"}
+                  </h3>
+                  <p className="text-xs text-[#4C4546]">
+                    {language === "en"
+                      ? "Tell us why you are leaving so we can keep improving Piano Colombia."
+                      : "Cuéntanos el motivo de tu retiro para ayudarnos a mejorar Piano Colombia."}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isDeactivating}
+                onClick={() => setShowDeactivateModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-blue-50/80 border border-blue-200/80 text-xs text-blue-950 flex items-start gap-2.5 leading-relaxed">
+              <span className="material-symbols-outlined text-[#0071BC] text-lg shrink-0 mt-0.5">verified_user</span>
+              <span>
+                {language === "en"
+                  ? "Your profile and works will be unpublished from the public store immediately. Buyers who previously purchased your sheet music will continue to be able to download and consume their licensed copies."
+                  : "Tu perfil y todas tus partituras se despublicarán inmediatamente de la tienda. Los usuarios que ya compraron tus obras podrán seguir descargándolas y consumiéndolas sin ningún problema."}
+              </span>
+            </div>
+
+            <form onSubmit={handleConfirmSelfDeactivate} className="space-y-4">
+              <div className="space-y-2">
+                <label className="block text-xs font-extrabold font-montserrat text-[#111C2D]">
+                  {language === "en"
+                    ? "Select the main reason for deactivating your account *"
+                    : "Selecciona el motivo principal de la baja *"}
+                </label>
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  {COMPOSER_SELF_DEACTIVATION_REASONS.map((opt) => {
+                    const selected = deactivateReasonCode === opt.code;
+                    return (
+                      <label
+                        key={opt.code}
+                        className={`flex items-center gap-3 p-3 rounded-xl border text-xs cursor-pointer transition ${
+                          selected
+                            ? "bg-rose-50/80 border-rose-400 text-[#111C2D] font-bold shadow-2xs"
+                            : "bg-[#F0F3FF]/50 border-black/5 text-[#4C4546] hover:bg-[#F0F3FF]"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="self_deactivation_reason"
+                          value={opt.code}
+                          checked={selected}
+                          onChange={() => {
+                            setDeactivateReasonCode(opt.code);
+                            setDeactivateError(null);
+                          }}
+                          className="w-4 h-4 text-rose-600 focus:ring-rose-500 cursor-pointer shrink-0"
+                        />
+                        <span>{language === "en" ? opt.label_en : opt.label_es}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {deactivateReasonCode && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold font-montserrat text-[#111C2D]">
+                    {deactivateReasonCode === "OTHER"
+                      ? (language === "en" ? "Please specify your reason *" : "Por favor especifica el motivo *")
+                      : (language === "en" ? "Additional comments (optional)" : "Comentarios adicionales (opcional)")}
+                  </label>
+                  <textarea
+                    rows={3}
+                    required={deactivateReasonCode === "OTHER"}
+                    value={deactivateReasonDetail}
+                    onChange={(e) => {
+                      setDeactivateReasonDetail(e.target.value);
+                      if (deactivateError) setDeactivateError(null);
+                    }}
+                    placeholder={
+                      deactivateReasonCode === "OTHER"
+                        ? (language === "en" ? "Write your reason here..." : "Escribe aquí el motivo de tu baja...")
+                        : (language === "en" ? "Any feedback that can help us improve..." : "Cualquier detalle adicional que nos ayude a mejorar...")
+                    }
+                    className="w-full px-3.5 py-2.5 bg-[#F0F3FF] border border-black/10 rounded-xl text-xs text-[#111C2D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  />
+                </div>
+              )}
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-950 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={deactivateConfirmed}
+                  onChange={(e) => {
+                    setDeactivateConfirmed(e.target.checked);
+                    if (deactivateError) setDeactivateError(null);
+                  }}
+                  className="mt-0.5 w-4 h-4 rounded border-amber-400 text-rose-600 focus:ring-rose-500 shrink-0 cursor-pointer"
+                />
+                <span className="leading-relaxed">
+                  {language === "en"
+                    ? "I confirm I want to deactivate my composer account, unpublish my profile and catalog from the store, and sign out of the Composer Portal."
+                    : "Confirmo que deseo dar de baja mi cuenta de compositor, despublicar mi perfil y catálogo de la tienda y cerrar mi sesión en el Portal de Compositores."}
+                </span>
+              </label>
+
+              {deactivateError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
+                  <span className="material-symbols-outlined text-base text-rose-600">error</span>
+                  <span>{deactivateError}</span>
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row justify-end gap-2.5 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={isDeactivating}
+                  onClick={() => setShowDeactivateModal(false)}
+                  className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-[#111C2D] font-bold text-xs rounded-xl transition font-montserrat cursor-pointer disabled:opacity-50"
+                >
+                  {language === "en" ? "Cancel" : "Cancelar"}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isDeactivating}
+                  className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-md font-montserrat inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {isDeactivating ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>{language === "en" ? "Deactivating..." : "Procesando baja..."}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="material-symbols-outlined text-base">person_off</span>
+                      <span>{language === "en" ? "Confirm Deactivation" : "Confirmar Baja de Cuenta"}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

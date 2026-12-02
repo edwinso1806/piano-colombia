@@ -2,6 +2,8 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { COMPOSER_MODULE } from "../../../../../modules/composer"
 import { generateSessionToken, verifyPassword } from "../../../../../lib/auth-security"
 import { extractLanguage } from "../../../../../lib/resend-mailer"
+import { connectPgClient } from "../../../../../lib/score-db-helper"
+import { Client } from "pg"
 
 export const AUTHENTICATE = false
 
@@ -19,20 +21,68 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
 
     const normalizedEmail = email.trim().toLowerCase()
 
-    const [composers] = await composerModuleService.listAndCountComposers(
-      { email: normalizedEmail },
-      { relations: ["bank_account"] }
-    )
+    // Consultar estado más reciente directamente en PostgreSQL (priorizando cuenta activa/aprobada)
+    let composer: any = null
+    let pgClient: Client | null = null
+    try {
+      pgClient = await connectPgClient()
+      const pgRes = await pgClient.query(
+        `SELECT c.*,
+                b.bank_name, b.account_type, b.account_number, b.holder_name,
+                b.document_type, b.document_number, b.bank_code
+         FROM composer c
+         LEFT JOIN composer_bank_account b ON b.composer_id = c.id
+         WHERE LOWER(c.email) = LOWER($1)
+         ORDER BY
+           CASE
+             WHEN c.status = 'APPROVED' THEN 0
+             WHEN c.status NOT IN ('DEACTIVATED', 'SUSPENDED', 'BLOCKED') THEN 1
+             ELSE 2
+           END,
+           c.updated_at DESC
+         LIMIT 1;`,
+        [normalizedEmail]
+      )
+      if (pgRes.rows.length > 0) {
+        const row = pgRes.rows[0]
+        composer = {
+          ...row,
+          bank_account: row.bank_name
+            ? {
+                bank_name: row.bank_name,
+                account_type: row.account_type,
+                account_number: row.account_number,
+                holder_name: row.holder_name,
+                document_type: row.document_type,
+                document_number: row.document_number,
+                bank_code: row.bank_code,
+              }
+            : null,
+        }
+      }
+    } catch (pgErr: any) {
+      console.warn("⚠️ [COMPOSER LOGIN] Fallback a ORM:", pgErr.message)
+      const [composers] = await composerModuleService.listAndCountComposers(
+        { email: normalizedEmail },
+        { relations: ["bank_account"] }
+      )
+      if (composers && composers.length > 0) {
+        composer =
+          composers.find((c: any) => c.status === "APPROVED") ||
+          composers.find((c: any) => c.status !== "DEACTIVATED") ||
+          composers[0]
+      }
+    } finally {
+      if (pgClient) await pgClient.end().catch(() => {})
+    }
 
-    if (!composers || composers.length === 0) {
+    if (!composer) {
       return res.status(401).json({
         message: lang === "en"
           ? "Incorrect email or password. Please verify your credentials."
           : "Correo o contraseña incorrectos. Por favor verifica tus credenciales.",
       })
     }
-
-    const composer = composers[0]
 
     // Validar contraseña criptográfica (pbkdf2 + salt)
     if (!composer.password_hash || !composer.salt) {
@@ -52,12 +102,20 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       })
     }
 
-    // Las cuentas suspendidas se bloquean, pero PENDING_APPROVAL y REJECTED pueden ingresar para completar/corregir su perfil
+    // Las cuentas suspendidas o dadas de baja se bloquean
     if (composer.status === "SUSPENDED") {
       return res.status(403).json({
         message: lang === "en"
           ? "This composer account is currently suspended by administration."
           : "Esta cuenta de compositor se encuentra suspendida por administración.",
+      })
+    }
+
+    if (composer.status === "DEACTIVATED") {
+      return res.status(403).json({
+        message: lang === "en"
+          ? "This composer account has been deactivated and unpublished from the store. Please contact soporte@pianocolombia.com if you wish to reactivate it."
+          : "Esta cuenta de compositor fue dada de baja y despublicada de la tienda. Si deseas reactivarla, escribe a soporte@pianocolombia.com.",
       })
     }
 

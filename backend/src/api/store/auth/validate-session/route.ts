@@ -2,15 +2,10 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { COMPOSER_MODULE } from "../../../../modules/composer"
 import { CUSTOMER_MODULE } from "../../../../modules/customer"
 import { verifySessionToken } from "../../../../lib/auth-security"
+import { connectPgClient } from "../../../../lib/score-db-helper"
 import { Client } from "pg"
 
 export const AUTHENTICATE = false
-
-function getPgClient() {
-  return new Client({
-    connectionString: process.env.DATABASE_URL || "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db",
-  })
-}
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   try {
@@ -48,30 +43,78 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       })
     }
 
-    // 2. Validación de Compositor
+    // 2. Validación de Compositor (lectura directa de estado real en PostgreSQL con respaldo ORM)
     if (effectiveRole === "composer") {
-      const composerModuleService = req.scope.resolve(COMPOSER_MODULE)
-      const filters: any = {}
-      if (effectiveId) filters.id = effectiveId
-      else if (effectiveEmail) filters.email = effectiveEmail
+      let composer: any = null
+      let pgClient: Client | null = null
+      try {
+        pgClient = await connectPgClient()
+        const pgRes = await pgClient.query(
+          `SELECT c.*,
+                  b.bank_name, b.account_type, b.account_number, b.holder_name,
+                  b.document_type, b.document_number, b.bank_code
+           FROM composer c
+           LEFT JOIN composer_bank_account b ON b.composer_id = c.id
+           WHERE ${effectiveId ? "c.id = $1" : "LOWER(c.email) = LOWER($1)"}
+           ORDER BY
+             CASE
+               WHEN c.status = 'APPROVED' THEN 0
+               WHEN c.status NOT IN ('DEACTIVATED', 'SUSPENDED', 'BLOCKED') THEN 1
+               ELSE 2
+             END,
+             c.updated_at DESC
+           LIMIT 1;`,
+          [effectiveId || effectiveEmail]
+        )
+        if (pgRes.rows.length > 0) {
+          const row = pgRes.rows[0]
+          composer = {
+            ...row,
+            bank_account: row.bank_name
+              ? {
+                  bank_name: row.bank_name,
+                  account_type: row.account_type,
+                  account_number: row.account_number,
+                  holder_name: row.holder_name,
+                  document_type: row.document_type,
+                  document_number: row.document_number,
+                  bank_code: row.bank_code,
+                }
+              : null,
+          }
+        }
+      } catch (pgErr: any) {
+        console.warn("⚠️ [VALIDATE SESSION] Fallback a ORM para compositor:", pgErr.message)
+        const composerModuleService = req.scope.resolve(COMPOSER_MODULE)
+        const filters: any = {}
+        if (effectiveId) filters.id = effectiveId
+        else if (effectiveEmail) filters.email = effectiveEmail
 
-      const [composers] = await composerModuleService.listAndCountComposers(filters, {
-        relations: ["bank_account"],
-      })
+        const [composers] = await composerModuleService.listAndCountComposers(filters, {
+          relations: ["bank_account"],
+        })
+        if (composers && composers.length > 0) {
+          composer = composers[0]
+        }
+      } finally {
+        if (pgClient) await pgClient.end().catch(() => {})
+      }
 
-      if (!composers || composers.length === 0) {
+      if (!composer) {
         return res.status(200).json({
           valid: false,
           reason: "Perfil de compositor no encontrado o eliminado",
         })
       }
-
-      const composer = composers[0]
-      if (composer.status === "SUSPENDED") {
+      if (composer.status === "SUSPENDED" || composer.status === "DEACTIVATED") {
         return res.status(200).json({
           valid: false,
           suspended: true,
-          reason: "Esta cuenta de compositor se encuentra suspendida por administración.",
+          deactivated: composer.status === "DEACTIVATED",
+          reason:
+            composer.status === "DEACTIVATED"
+              ? "Esta cuenta de compositor fue dada de baja y despublicada de la tienda."
+              : "Esta cuenta de compositor se encuentra suspendida por administración.",
         })
       }
 
@@ -130,9 +173,9 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
 
     // 4. Validación de Administrador
     if (effectiveRole === "admin" || effectiveRole === "editor" || effectiveRole === "moderator" || effectiveRole === "payouts") {
-      const client = getPgClient()
+      let client: Client | null = null
       try {
-        await client.connect()
+        client = await connectPgClient()
         const dbUserRes = await client.query(
           "SELECT * FROM admin_user WHERE LOWER(email) = LOWER($1) LIMIT 1;",
           [effectiveEmail]
@@ -178,7 +221,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
           })
         }
       } finally {
-        await client.end().catch(() => {})
+        if (client) await client.end().catch(() => {})
       }
     }
 

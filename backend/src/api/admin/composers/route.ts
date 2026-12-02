@@ -1,25 +1,24 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { Client } from "pg"
+import { connectPgClient, ensureScoreSchema } from "../../../lib/score-db-helper"
 
 export const AUTHENTICATE = false
 
-function getPgClient() {
-  return new Client({
-    connectionString: process.env.DATABASE_URL || "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db"
-  })
-}
-
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  const client = getPgClient()
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate")
+  let client: Client | null = null
   try {
-    await client.connect()
-    const { status, limit = 50, offset = 0 } = req.query as Record<string, any>
+    client = await connectPgClient()
+    await ensureScoreSchema(client)
+    const { status, limit = 100, offset = 0 } = req.query as Record<string, any>
 
     let queryText = `
       SELECT 
         c.id, c.first_name, c.last_name, c.artistic_name, c.slug, c.bio_es, c.bio_en, 
         c.region, c.era, c.photo_url, c.status, c.rejection_reason, c.approval_attempts, c.email, c.phone, 
-        c.commission_percentage, c.created_at, c.submitted_at,
+        c.commission_percentage, c.commission_fixed_cop, c.created_at, c.submitted_at,
+        c.deactivation_reason_code, c.deactivation_reason_label, c.deactivation_reason_detail,
+        c.deactivated_at, c.deactivated_by, c.deactivated_by_email,
         b.bank_name, b.account_type, b.account_number, b.holder_name, 
         b.document_type, b.document_number, b.bank_code
       FROM composer c
@@ -54,11 +53,18 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       photo_url: row.photo_url,
       status: row.status,
       rejection_reason: row.rejection_reason,
+      deactivation_reason_code: row.deactivation_reason_code || null,
+      deactivation_reason_label: row.deactivation_reason_label || null,
+      deactivation_reason_detail: row.deactivation_reason_detail || null,
+      deactivated_at: row.deactivated_at || null,
+      deactivated_by: row.deactivated_by || null,
+      deactivated_by_email: row.deactivated_by_email || null,
       approval_attempts: row.approval_attempts !== null ? Number(row.approval_attempts) : 0,
       submitted_at: row.submitted_at || null,
       email: row.email,
       phone: row.phone,
       commission_percentage: row.commission_percentage !== null ? Number(row.commission_percentage) : null,
+      commission_fixed_cop: row.commission_fixed_cop !== null && row.commission_fixed_cop !== undefined ? Number(row.commission_fixed_cop) : null,
       created_at: row.created_at,
       bank_account: row.bank_name ? {
         bank_name: row.bank_name,
@@ -82,6 +88,6 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       error: error.message,
     })
   } finally {
-    await client.end().catch(() => {})
+    if (client) await client.end().catch(() => {})
   }
 }

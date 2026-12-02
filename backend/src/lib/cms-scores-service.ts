@@ -1,4 +1,5 @@
 import { Client } from "pg"
+import { connectPgClient } from "./score-db-helper"
 
 export interface EnrichedFeaturedScore {
   id: string
@@ -29,17 +30,10 @@ export interface FeaturedScoresResponse {
   max_allowed: number
 }
 
-function getPgClient() {
-  return new Client({
-    connectionString:
-      process.env.DATABASE_URL || "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db",
-  })
-}
-
 export async function getCmsHomeFeaturedScores(): Promise<FeaturedScoresResponse> {
-  const client = getPgClient()
+  let client: Client | null = null
   try {
-    await client.connect()
+    client = await connectPgClient()
 
     // 1. Consultar configuración guardada en platform_settings
     const settingsRes = await client.query(
@@ -95,7 +89,7 @@ export async function getCmsHomeFeaturedScores(): Promise<FeaturedScoresResponse
         c.artistic_name, c.first_name, c.last_name, c.slug as composer_slug
       FROM score s
       LEFT JOIN composer c ON c.id = s.composer_id
-      WHERE s.id = ANY($1) AND s.status = 'APPROVED';
+      WHERE s.id = ANY($1) AND s.status = 'APPROVED' AND (c.status IS NULL OR c.status = 'APPROVED');
     `,
       [scoreIds]
     )
@@ -146,14 +140,14 @@ export async function getCmsHomeFeaturedScores(): Promise<FeaturedScoresResponse
     console.error("[cms-scores-service] Error consultando PostgreSQL:", err.message)
     throw err
   } finally {
-    await client.end().catch(() => {})
+    if (client) await client.end().catch(() => {})
   }
 }
 
 export async function saveCmsHomeFeaturedScores(scoreIds: string[]): Promise<FeaturedScoresResponse> {
-  const client = getPgClient()
+  let client: Client | null = null
   try {
-    await client.connect()
+    client = await connectPgClient()
 
     // Validar máximo 6
     const cleanIds = Array.isArray(scoreIds)
@@ -182,14 +176,14 @@ export async function saveCmsHomeFeaturedScores(scoreIds: string[]): Promise<Fea
     console.error("[cms-scores-service] Error guardando en PostgreSQL:", err.message)
     throw err
   } finally {
-    await client.end().catch(() => {})
+    if (client) await client.end().catch(() => {})
   }
 }
 
 export async function getAllActiveApprovedScores(): Promise<any[]> {
-  const client = getPgClient()
+  let client: Client | null = null
   try {
-    await client.connect()
+    client = await connectPgClient()
 
     const res = await client.query(`
       SELECT 
@@ -197,7 +191,7 @@ export async function getAllActiveApprovedScores(): Promise<any[]> {
         c.artistic_name, c.first_name, c.last_name
       FROM score s
       LEFT JOIN composer c ON c.id = s.composer_id
-      WHERE s.status = 'APPROVED'
+      WHERE s.status = 'APPROVED' AND (c.status IS NULL OR c.status = 'APPROVED')
       ORDER BY s.title ASC;
     `)
 
@@ -217,6 +211,6 @@ export async function getAllActiveApprovedScores(): Promise<any[]> {
     console.error("[cms-scores-service] Error consultando lista de partituras:", err.message)
     return []
   } finally {
-    await client.end().catch(() => {})
+    if (client) await client.end().catch(() => {})
   }
 }

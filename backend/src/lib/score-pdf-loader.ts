@@ -3,12 +3,7 @@ import fs from "fs"
 import path from "path"
 import { Readable } from "stream"
 import { getFileBufferFromR2 } from "./r2-storage"
-
-function getPgClient() {
-  return new Client({
-    connectionString: process.env.DATABASE_URL || "postgres://postgres:Colombia-93@localhost:5432/piano_colombia_db",
-  })
-}
+import { connectPgClient } from "./score-db-helper"
 
 async function streamToBuffer(stream: Readable): Promise<Buffer> {
   const chunks: Buffer[] = []
@@ -21,13 +16,15 @@ async function streamToBuffer(stream: Readable): Promise<Buffer> {
 /**
  * Carga el buffer del PDF maestro original de una partitura dada su ID en PostgreSQL.
  * Busca primero en Cloudflare R2 y luego en el sistema de archivos local.
+ * Funciona incluso si la partitura fue archivada o su compositor fue dado de baja,
+ * garantizando que los compradores siempre puedan descargar sus obras adquiridas.
  */
 export async function getScoreMasterPdfBuffer(scoreId: string): Promise<Buffer | null> {
   if (!scoreId) return null
 
-  const client = getPgClient()
+  let client: Client | null = null
   try {
-    await client.connect()
+    client = await connectPgClient()
 
     const scoreRes = await client.query(
       "SELECT id, title, original_pdf_url, preview_pdf_url FROM score WHERE id = $1 LIMIT 1;",
@@ -99,6 +96,6 @@ export async function getScoreMasterPdfBuffer(scoreId: string): Promise<Buffer |
     console.error(`❌ [score-pdf-loader] Error consultando partitura ID ${scoreId}:`, err.message)
     return null
   } finally {
-    await client.end()
+    if (client) await client.end().catch(() => {})
   }
 }
